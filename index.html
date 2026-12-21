@@ -327,7 +327,7 @@ function fbDinle(){
   if(yetkili()){
     fdb.collection('kullanicilar').onSnapshot(sn=>{S.kullanicilar={};sn.forEach(d=>S.kullanicilar[d.id]={...d.data(),id:d.id});canliYenile()},hata);
   }
-  fdb.doc('ayarlar/genel').onSnapshot(d=>{if(d.exists)S.ayarlar={...kopya(VARSAYILAN_AYAR),...d.data()};canliYenile()});
+  fdb.doc('ayarlar/genel').onSnapshot(d=>{if(d.exists)S.ayarlar={...kopya(VARSAYILAN_AYAR),...d.data()};ayarGeldi()},e=>toast('Ayarlar okunamadı: '+e.message,'hata'));
 }
 
 const Store = {
@@ -383,6 +383,7 @@ const Store = {
   },
   async ayarKaydet(patch){
     if(MOD==='demo'){Object.assign(S.ayarlar,patch);demoKaydet();canliYenile();return}
+    Object.assign(S.ayarlar,patch);
     await fdb.doc('ayarlar/genel').set(patch,{merge:true});
   },
   async yeniNo(){
@@ -401,6 +402,12 @@ const FORM_ROTALARI=['yeni','ayarlar'];
 function yaziyor(){const a=document.activeElement;return a&&['INPUT','TEXTAREA','SELECT'].includes(a.tagName)&&!['checkbox','radio'].includes(a.type)}
 function canliYenile(){if(!USER)return;if(yaziyor()){bekleyen=true;return}yenidenCiz()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(bekleyen&&!yaziyor()){bekleyen=false;yenidenCiz()}},250));
+let ilkAyar=true;
+function ayarGeldi(){ // ayarlar veritabanından gelince Ayarlar / Yeni başvuru ekranları da güncellensin
+  const r=rota(),ilk=ilkAyar;ilkAyar=false;
+  if(FORM_ROTALARI.includes(r)&&!yaziyor()&&(ilk||(r==='ayarlar'&&!TASLAK.ayarKirli)))ciz(true);
+  canliYenile();
+}
 function yenidenCiz(){navCiz();if(!FORM_ROTALARI.includes(rota()))ciz(true);if(MODAL&&MODAL.tip==='basvuru'&&!$$('#modal input[type=file]').some(x=>x.files.length))modalCiz()}
 
 /* =====================================================================
@@ -1254,7 +1261,7 @@ async function sifreSifirla(id){
    ===================================================================== */
 function ayarlar(){
   const y=yetkili(), dis=y?'':'disabled';
-  return `<div class="ust"><h2>Ayarlar</h2></div>
+  return `<div class="ust"><h2>Ayarlar</h2></div><div oninput="TASLAK.ayarKirli=1" onchange="TASLAK.ayarKirli=1">
   ${y?'':'<div class="panel pembe">Ayarları yalnızca koordinatör ve yönetici değiştirebilir.</div>'}
   <div class="kart"><h3>Yardım kurumları</h3><p class="kucuk-yazi">Kurum adlarını ve hangi kategorilere baktıklarını girin. Başvuru formunda ve onay ekranında kategoriye uyan kurum “Kategoriye uygun” olarak işaretlenir.</p>
   ${S.ayarlar.kurumlar.map((k,i)=>`<div class="panel"><div class="izgara">
@@ -1273,14 +1280,15 @@ function ayarlar(){
     <p>Çalışma modu: <b>${MOD==='demo'?'Demo (veriler yalnızca bu tarayıcıda)':'Firebase (ortak, gerçek zamanlı)'}</b></p>
     ${MOD==='demo'?`<p class="kucuk-yazi">Ortak kullanıma geçmek için Firebase projesi açılıp config dosyanın başındaki <code>FIREBASE_CONFIG</code> satırına yapıştırılacak, <code>firestore.rules</code> kuralları yayınlanacak ve ilk koordinatör hesabı bir kez konsoldan açılacak (adımlar o dosyanın başında). Diğer tüm kullanıcılar Kullanıcılar ekranından açılır.</p>
     ${y?'<div class="aksiyon" style="justify-content:flex-start"><button class="btn ikincil kucuk" onclick="demoSifirla()">Demo verilerini sıfırla</button></div>':''}`:''}
-  </div>`;
+  </div></div>`;
 }
-async function kurumKaydet(){
+async function kurumKaydet(){try{await kurumKaydet2()}catch(e){toast('Kaydedilemedi: '+e.message,'hata')}}
+async function kurumKaydet2(){
   const k=S.ayarlar.kurumlar.map((x,i)=>({...x,ad:$('#ay_ad_'+i).value.trim()||x.ad,iletisim:$('#ay_il_'+i).value.trim(),alan:$('#ay_alan_'+i).value.trim(),kategoriler:$$(`input[name=ay_kat_${i}]:checked`).map(c=>c.value)}));
-  await Store.ayarKaydet({kurumlar:k});toast('Kurumlar kaydedildi');ciz();
+  await Store.ayarKaydet({kurumlar:k});S.ayarlar.kurumlar=k;delete TASLAK.ayarKirli;toast('Kurumlar kaydedildi');ciz();
 }
-async function kategoriEkle(){const v=$('#ay_yeniKat').value.trim();if(!v)return;if(S.ayarlar.kategoriler.includes(v))return toast('Bu kategori zaten var','hata');await Store.ayarKaydet({kategoriler:[...S.ayarlar.kategoriler,v]});ciz()}
-async function kategoriSil(i){const c=S.ayarlar.kategoriler[i];if(B().some(b=>(b.kategoriler||[]).includes(c))&&!TASLAK['sil_'+c]){TASLAK['sil_'+c]=1;return toast(`“${c}” kullanılan bir kategori. Silmek için tekrar × basın.`,'hata')}await Store.ayarKaydet({kategoriler:S.ayarlar.kategoriler.filter((_,j)=>j!==i)});ciz()}
+async function kategoriEkle(){const v=$('#ay_yeniKat').value.trim();if(!v)return;if(S.ayarlar.kategoriler.includes(v))return toast('Bu kategori zaten var','hata');await Store.ayarKaydet({kategoriler:[...S.ayarlar.kategoriler,v]});delete TASLAK.ayarKirli;ciz()}
+async function kategoriSil(i){const c=S.ayarlar.kategoriler[i];if(B().some(b=>(b.kategoriler||[]).includes(c))&&!TASLAK['sil_'+c]){TASLAK['sil_'+c]=1;return toast(`“${c}” kullanılan bir kategori. Silmek için tekrar × basın.`,'hata')}await Store.ayarKaydet({kategoriler:S.ayarlar.kategoriler.filter((_,j)=>j!==i)});delete TASLAK.ayarKirli;ciz()}
 function demoSifirla(){if(!TASLAK.sifirla){TASLAK.sifirla=1;return toast('Tüm demo verisi silinip örnekler yüklenecek. Onay için tekrar basın.','hata')}delete TASLAK.sifirla;tohumla();demoKaydet();toast('Demo verisi sıfırlandı');git('')}
 
 /* =====================================================================
@@ -1350,6 +1358,7 @@ async function init(){
     }catch(e){girisEkrani('Yetki hatası: '+e.message)}
   });
 }
+window.addEventListener('unhandledrejection',e=>{const m=e.reason?.message||String(e.reason||'');toast('İşlem kaydedilemedi: '+(/permission|insufficient/i.test(m)?'yetkiniz yok (güvenlik kuralı)':m),'hata')});
 init();
 </script>
 </body>
