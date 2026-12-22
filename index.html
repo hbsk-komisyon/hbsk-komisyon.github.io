@@ -153,6 +153,12 @@ tbody tr{cursor:pointer}tbody tr:hover{background:color-mix(in srgb,var(--ana) 6
 .ara-sonuc button{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--cizgi);border-radius:8px;padding:10px 12px;margin-bottom:6px;cursor:pointer}
 .secili-kisi{display:flex;gap:12px;justify-content:space-between;align-items:center;background:var(--pembe);border-radius:10px;padding:14px}
 .secili-kisi span{display:block;font-size:14px}
+.fin{border:1px solid var(--cizgi);border-radius:8px;padding:12px;margin-top:12px;background:var(--kart)}
+.fin-satir{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;margin-bottom:8px;align-items:center}
+.fin-alt{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.fin-ozet{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:8px;margin-top:12px}
+.fin-ozet div{border:1px solid var(--cizgi);border-radius:8px;padding:8px 10px;background:var(--kart)}
+.fin-ozet span{display:block;font-size:14px}.fin-ozet .ok{color:var(--ana-k);font-weight:700}
 .net{font-size:26px;font-weight:800;color:var(--ana-k)}
 .net-satir{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--cizgi);margin-top:14px;padding-top:10px}
 .net-satir span{font-weight:500;color:var(--soluk)}
@@ -235,7 +241,8 @@ const VARSAYILAN_AYAR = {
     {id:'k2', ad:'Oryom', alan:'Barınma desteği', iletisim:'', kategoriler:['Kira / barınma','Fatura desteği']},
     {id:'k3', ad:'Matan Baseter', alan:'Yardım desteği', iletisim:'', kategoriler:['Gıda yardımı','Eğitim desteği','Acil nakdi yardım']}
   ],
-  secmenSayisi:5
+  secmenSayisi:5,
+  digerKaynaklar:[{id:'hb', ad:'Hahambaşılık'}]
 };
 
 let S = {kisiler:{}, basvurular:{}, kullanicilar:{}, ayarlar:kopya(VARSAYILAN_AYAR), sayac:{}};
@@ -262,7 +269,18 @@ const yetkili = ()=>USER?.rol==='koordinator';
 const izleyici = ()=>USER?.rol==='temsilci';
 const gecikti = b=>b.takipTarihi&&b.takipTarihi<bugun()&&AKTIF.includes(b.durum)&&b.durum!=='yeni'&&!(b.durum==='takip'&&b.yardimTipi==='aylik');
 const ayEkle = (t,n)=>{const d=new Date(t+'T12:00');const g=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(g,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return yerel(d)};
-const odemeGunu = b=>b.durum==='takip'&&b.yardimTipi==='aylik'&&b.takipTarihi&&b.takipTarihi<=bugun();
+// finansman: vakayı yürüten (sorumlu) kurum ile ödeyen kaynaklar ayrı olabilir
+const kaynaklar = ()=>[...S.ayarlar.kurumlar.map(k=>({id:k.id,ad:k.ad})),...(S.ayarlar.digerKaynaklar||[{id:'hb',ad:'Hahambaşılık'}])];
+const kaynakAd = id=>kaynaklar().find(k=>k.id===id)?.ad||'—';
+const finans = b=>(b.finansman&&b.finansman.length)?b.finansman:(b.kurumId&&b.onayTutar!=null?[{kaynak:b.kurumId,tutar:b.onayTutar}]:b.kurumId?[{kaynak:b.kurumId,tutar:null}]:[]);
+const finansYaz = b=>finans(b).map(f=>esc(kaynakAd(f.kaynak))+(f.tutar!=null?' '+para(f.tutar):'')).join(' · ')||'—';
+const kaynakYetki = k=>yetkili()||(USER?.rol==='kurum'&&k===USER.kurumId);
+const odemeYetki = b=>!izleyici()&&finans(b).some(f=>kaynakYetki(f.kaynak));
+const odenenDonem = (b,kaynak,donem)=>(b.odemeler||[]).some(o=>o.donem===donem&&(o.kaynak||b.kurumId)===kaynak);
+const vadeDonem = b=>(b.takipTarihi||bugun()).slice(0,7);
+const bekleyenKaynaklar = b=>b.durum==='takip'&&b.yardimTipi==='aylik'&&b.takipTarihi&&b.takipTarihi<=bugun()?finans(b).filter(f=>!odenenDonem(b,f.kaynak,vadeDonem(b))).map(f=>f.kaynak):[];
+const odemeGunu = b=>bekleyenKaynaklar(b).length>0;
+const degerlendirmeGeldi = b=>b.durum==='takip'&&b.degerlendirmeTarihi&&b.degerlendirmeTarihi<=bugun();
 const toplamOdenen = b=>(b.odemeler||[]).reduce((s,o)=>s+(Number(o.tutar)||0),0);
 const tutarAy = b=>b.onayTutar!=null?para(b.onayTutar)+(b.yardimTipi==='aylik'?' / ay':''):'—';
 const telNo = t=>String(t||'').replace(/\D/g,'').slice(-10);
@@ -297,7 +315,7 @@ document.addEventListener('change',taslakYaz,true);
 /* =====================================================================
    VERİ KATMANI (demo: localStorage · gerçek: Firestore gerçek zamanlı)
    ===================================================================== */
-const LS='hbsk_demo_v6';
+const LS='hbsk_demo_v7';
 let fdb=null, fauth=null, dinleniyor=false;
 
 function demoYukle(){
@@ -544,7 +562,7 @@ const IK = {
   ayarlar:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>'
 };
 function anaMenu(){
-  const L=B(), odg=L.filter(b=>odemeGunu(b)&&ilgili(b)).length, bek=L.filter(oyBekliyor).length, esit=L.filter(b=>b.durum==='yeni'&&oySonucu(b).tip==='esitlik').length, akt=L.filter(b=>['onay','takip','bilgi'].includes(b.durum)).length, gec=L.filter(gecikti).length;
+  const L=B(), odg=L.filter(b=>bekleyenKaynaklar(b).some(k=>kaynakYetki(k))&&!izleyici()).length, dgr=yetkili()?L.filter(degerlendirmeGeldi).length:0, bek=L.filter(oyBekliyor).length, esit=L.filter(b=>b.durum==='yeni'&&oySonucu(b).tip==='esitlik').length, akt=L.filter(b=>['onay','takip','bilgi'].includes(b.durum)).length, gec=L.filter(gecikti).length;
   const buAy=bugun().slice(0,7), ayBas=L.filter(b=>yerel(new Date(b.olusturma)).slice(0,7)===buAy).length;
   const kartlar=[
     ['yeni','Yeni başvuru','Yardım talebi kaydı aç',''],
@@ -561,8 +579,9 @@ function anaMenu(){
       ${(()=>{const bil=L.filter(b=>b.durum==='bilgi'&&ilgili(b)).length;const isler=[
         bek&&['#onay','',`Oyunuzu bekleyen <b>${bek}</b> başvuru`],
         esit&&yetkili()&&['#onay','',`Oyları eşit çıkan <b>${esit}</b> başvuru · koordinatör kararı bekliyor`],
-        odg&&['#takip','TASLAK.vt_odeme=true;TASLAK.vt_gec=false;delete TASLAK.vt_durum',`Ödeme günü gelen <b>${odg}</b> aylık yardım`],
-        gec&&['#takip','TASLAK.vt_gec=true;TASLAK.vt_odeme=false;delete TASLAK.vt_durum',`Takip tarihi geçmiş <b>${gec}</b> vaka`],
+        odg&&['#takip','TASLAK.vt_odeme=true;TASLAK.vt_gec=false;TASLAK.vt_deg=false;delete TASLAK.vt_durum;delete TASLAK.vt_kurum',`Ödemenizi bekleyen <b>${odg}</b> aylık yardım`],
+        dgr&&['#takip','TASLAK.vt_deg=true;TASLAK.vt_odeme=false;TASLAK.vt_gec=false;delete TASLAK.vt_durum;delete TASLAK.vt_kurum',`Değerlendirme zamanı gelen <b>${dgr}</b> vaka`],
+        gec&&['#takip','TASLAK.vt_gec=true;TASLAK.vt_odeme=false;TASLAK.vt_deg=false;delete TASLAK.vt_durum',`Takip tarihi geçmiş <b>${gec}</b> vaka`],
         bil&&['#basvurular',"filtreSifirla();TASLAK.bl_durum='bilgi'",`Ek bilgi bekleyen <b>${bil}</b> başvuru`]
       ].filter(Boolean);
       return isler.length?`<ul class="is-liste">${isler.map(([h,oc,m])=>`<li><a href="${h}" onclick="${oc}"><span>${m}</span><span aria-hidden="true">→</span></a></li>`).join('')}</ul>`:'<p>Bekleyen işlem yok.</p>'})()}</div>
@@ -775,7 +794,7 @@ function basvuruDetay(id){
     <div class="aksiyon" style="justify-content:flex-start"><button class="btn kucuk" onclick="modalKapat();git('onay')">${oyBekliyor(b)?'Oy vermek için onay ekranına git':'Onay ekranına git'}</button></div></div>`}
   if(b.durum==='bilgi'&&ilgili(b)) aks = `<div class="panel pembe"><b>Ek bilgi istendi.</b> İstenen bilgiyi aşağıya not olarak ekleyip başvuruyu tekrar onaya gönderin.
       <div class="aksiyon"><button class="btn mor kucuk" onclick="tekrarOnaya('${id}')">Bilgi tamamlandı · tekrar onaya gönder</button></div></div>`;
-  if((b.durum==='onay'||b.durum==='takip')&&ilgili(b)) aks = vakaIslemleri(b);
+  if((b.durum==='onay'&&ilgili(b))||(b.durum==='takip'&&(ilgili(b)||odemeYetki(b)))) aks = vakaIslemleri(b);
   if(AKTIF.includes(b.durum)&&b.durum!=='yeni'&&ilgili(b)) aks += `<div class="panel"><div class="izgara">
       <div><label>Sonraki takip tarihi</label><input type="date" data-t="tt_${id}" value="${esc(T('tt_'+id,b.takipTarihi||''))}"></div>
       ${yetkili()&&b.durum!=='bilgi'?`<div><label>Kurumu değiştir</label>${secim('yk_'+id,S.ayarlar.kurumlar.map(k=>[k.id,k.ad]),'—')}</div>`:''}
@@ -791,6 +810,8 @@ function basvuruDetay(id){
     ${bil('Yönlendirilen kurum',b.kurumId?`<b>${esc(kurumAd(b.kurumId))}</b>`:'—')}
     ${bil('Net ihtiyaç / kurum onayı',`${para(b.talepTutar)} / ${para(b.onayTutar)}`)}
     ${b.yardimTipi?bil('Yardım',esc(YARDIM_TIP[b.yardimTipi]||b.yardimTipi)+(b.onayTutar!=null?' · '+tutarAy(b):'')):''}
+    ${b.durum==='takip'||b.durum==='tamam'?bil('Finansman',finansYaz(b)):''}
+    ${b.degerlendirmeTarihi&&b.durum==='takip'?bil('Değerlendirme',`<span class="${degerlendirmeGeldi(b)?'gec':''}" style="display:inline;color:inherit">${tarih(b.degerlendirmeTarihi)}</span>`):''}
     ${b.baslangicTarihi?bil('Başlangıç',tarih(b.baslangicTarihi)):''}
     ${(b.odemeler||[]).length?bil('Toplam ödenen',`<b>${para(toplamOdenen(b))}</b> · ${b.odemeler.length} ödeme`):b.gerceklesenTutar!=null?bil('Toplam ödenen',para(b.gerceklesenTutar)):''}
     ${bil('Takip tarihi',b.takipTarihi?`<span class="${gecikti(b)?'gec':''}" style="display:inline;color:inherit">${tarih(b.takipTarihi)}${gecikti(b)?' · gecikti':''}</span>`:'—')}
@@ -825,62 +846,120 @@ async function tekrarOnaya(id){
   else if(!(S.basvurular[id].notlar||[]).some(n=>n.t>(S.basvurular[id].kararTarihi||''))) return toast('Önce eklenen bilgiyi not olarak yazın','hata');
   await kaydetVeLogla(id,{durum:'yeni',takipTarihi:null},'Ek bilgi tamamlandı, tekrar onaya gönderildi');toast('Tekrar onaya gönderildi');
 }
+const FIN={}; // açık finansman düzenleyicileri: {basvuruId:[{kaynak,tutar}]}
+function finansEditor(b){
+  const id=b.id;if(!FIN[id])FIN[id]=finans(b).map(f=>({kaynak:f.kaynak,tutar:f.tutar??''}));
+  if(!FIN[id].length)FIN[id]=[{kaynak:b.kurumId||kaynaklar()[0].id,tutar:b.talepTutar??''}];
+  const top=FIN[id].reduce((t,f)=>t+(Number(f.tutar)||0),0);
+  return `<div class="fin"><label style="margin-top:0">Finansman · kim ne kadar ödeyecek</label>
+    ${FIN[id].map((f,i)=>`<div class="fin-satir"><select onchange="FIN['${id}'][${i}].kaynak=this.value">${kaynaklar().map(k=>`<option value="${k.id}" ${k.id===f.kaynak?'selected':''}>${esc(k.ad)}</option>`).join('')}</select>
+      <input type="number" min="0" placeholder="Tutar TL" value="${esc(f.tutar)}" oninput="FIN['${id}'][${i}].tutar=this.value;$('#finTop_${id}').textContent=para(FIN['${id}'].reduce((t,x)=>t+(Number(x.tutar)||0),0))">
+      ${FIN[id].length>1?`<button class="btn ikincil kucuk" aria-label="Satırı sil" onclick="FIN['${id}'].splice(${i},1);modalCiz()">×</button>`:''}</div>`).join('')}
+    <div class="fin-alt"><button class="link" onclick="FIN['${id}'].push({kaynak:kaynaklar().find(k=>!FIN['${id}'].some(f=>f.kaynak===k.id))?.id||kaynaklar()[0].id,tutar:''});modalCiz()">+ Kaynak ekle</button><span>Toplam: <b id="finTop_${id}">${para(top)}</b></span></div></div>`;
+}
+function finansOku(id){
+  const L=(FIN[id]||[]).map(f=>({kaynak:f.kaynak,tutar:f.tutar===''?null:Number(f.tutar)}));
+  if(!L.length)throw new Error('En az bir finansman kaynağı girin');
+  if(L.some(f=>f.tutar==null||f.tutar<=0))throw new Error('Her kaynak için tutar girin');
+  if(new Set(L.map(f=>f.kaynak)).size!==L.length)throw new Error('Aynı kaynak iki kez yazılmış');
+  return L;
+}
 function vakaIslemleri(b){
   if(TASLAK['yst_'+b.id]===undefined)TASLAK['yst_'+b.id]=b.yardimTipi||'tek';
-  const id=b.id, ac=k=>T(k+id,false), ac2=(k)=>`TASLAK['${k}${id}']=!TASLAK['${k}${id}'];modalCiz()`;
-  const sona=`<button class="btn ikincil kucuk" onclick="${ac2('se_')}">Yardımı sona erdir</button>`;
-  const sonaForm=ac('se_')?`<div class="panel pembe"><b>Yardımı sona erdir</b>
+  const id=b.id, ac=k=>T(k+id,false), ac2=(k)=>`TASLAK['${k}${id}']=!TASLAK['${k}${id}'];modalCiz()`, ilg=ilgili(b);
+  const sona=ilg?`<button class="btn ikincil kucuk" onclick="${ac2('se_')}">Yardımı sona erdir</button>`:'';
+  const sonaForm=ilg&&ac('se_')?`<div class="panel pembe"><b>Yardımı sona erdir</b>
       <div class="izgara"><div><label>Sona erme nedeni *</label>${secim('sen_'+id,SONLANMA.map(x=>[x,x]),'Seçin…')}</div>
       <div class="tam"><label>Açıklama ${T('sen_'+id)==='Diğer'?'*':'(opsiyonel)'}</label><textarea rows="2" data-t="sea_${id}">${esc(T('sea_'+id))}</textarea></div></div>
       <div class="aksiyon"><button class="btn ikincil kucuk" onclick="${ac2('se_')}">Vazgeç</button><button class="btn tehlike" onclick="yardimSonaErdir('${id}')">Sona erdir</button></div></div>`:'';
-  if(b.durum==='onay') return `<div class="panel"><b>Yardımı başlat</b> <span class="kucuk-yazi">· ${esc(kurumAd(b.kurumId))} yardımı vermeye başladığında</span>
+  const aylikSec=T('yst_'+id,b.yardimTipi||'tek')==='aylik';
+  if(b.durum==='onay'){ if(!ilg)return '';
+    return `<div class="panel"><b>Yardımı başlat</b> <span class="kucuk-yazi">· sorumlu kurum: ${esc(kurumAd(b.kurumId))}</span>
       <div class="izgara">
         <div><label>Yardım süresi</label>${secim('yst_'+id,Object.entries(YARDIM_TIP),null,'onchange="modalCiz()"')}</div>
-        <div><label>Onaylanan tutar (TL${T('yst_'+id,b.yardimTipi||'tek')==='aylik'?' / ay':''})</label><input type="number" min="0" data-t="kt_${id}" value="${esc(T('kt_'+id,b.talepTutar??''))}"></div>
         <div><label>Başlangıç tarihi</label><input type="date" data-t="ysb_${id}" value="${esc(T('ysb_'+id,bugun()))}"></div>
+        <div><label>Yeniden değerlendirme tarihi</label><input type="date" data-t="ysd_${id}" value="${esc(T('ysd_'+id,aylikSec?ayEkle(bugun(),3):''))}"></div>
       </div>
+      ${yetkili()?finansEditor(b)+`<p class="kucuk-yazi" style="margin:4px 0 0">${aylikSec?'Aylık tutarları girin. ':''}Ödemeyi sorumlu kurum dışında bir kaynak (ör. başka kurum, Hahambaşılık) yapacaksa burada belirtin.</p>`
+        :`<div class="izgara"><div><label>Onaylanan tutar (TL${aylikSec?' / ay':''})</label><input type="number" min="0" data-t="kt_${id}" value="${esc(T('kt_'+id,b.talepTutar??''))}"></div></div>
+          <p class="kucuk-yazi" style="margin:4px 0 0">Ödemeyi ${esc(kurumAd(b.kurumId))} yapar. Masrafın başka kurumlarla veya Hahambaşılık ile paylaşılması gerekiyorsa yardımı koordinatör başlatmalı.</p>`}
       <div class="aksiyon"><button class="btn" onclick="yardimBaslat('${id}')">Yardımı başlat</button></div>
       <div class="aksiyon" style="justify-content:flex-start;margin-top:4px">${sona}</div></div>${sonaForm}`;
+  }
   // devam ediyor
-  const son=(b.odemeler||[]).slice(-1)[0], aylik=b.yardimTipi==='aylik';
+  const aylik=b.yardimTipi==='aylik', F=finans(b), donem=aylik?vadeDonem(b):'', bek=bekleyenKaynaklar(b);
+  const odeyebilir=F.filter(f=>kaynakYetki(f.kaynak)&&!izleyici());
+  if(T('odk_'+id)===undefined&&odeyebilir.length)TASLAK['odk_'+id]=(odeyebilir.find(f=>!odenenDonem(b,f.kaynak,donem))||odeyebilir[0]).kaynak;
+  const secK=F.find(f=>f.kaynak===T('odk_'+id));
   return `<div class="panel"><b>Yardım devam ediyor</b>
       <div class="bilgi" style="margin:8px 0 0">
         <div><span>Süre</span>${esc(YARDIM_TIP[b.yardimTipi]||'—')}</div>
-        <div><span>Onaylanan</span>${tutarAy(b)}</div>
+        <div><span>Toplam tutar</span>${tutarAy(b)}</div>
         <div><span>Toplam ödenen</span><b>${para(toplamOdenen(b))}</b></div>
-        <div><span>Son ödeme</span>${son?tarih(son.tarih):'henüz yok'}</div>
         ${aylik?`<div><span>Sonraki ödeme</span><span class="${odemeGunu(b)?'gec':''}" style="display:inline;color:inherit">${b.takipTarihi?tarih(b.takipTarihi):'—'}${odemeGunu(b)?' · ödeme günü geldi':''}</span></div>`:''}
+        <div><span>Yeniden değerlendirme</span><span class="${degerlendirmeGeldi(b)?'gec':''}" style="display:inline;color:inherit">${b.degerlendirmeTarihi?tarih(b.degerlendirmeTarihi)+(degerlendirmeGeldi(b)?' · zamanı geldi':''):'belirlenmedi'}</span></div>
       </div>
-      <div class="aksiyon" style="justify-content:flex-start"><button class="btn kucuk" onclick="${ac2('od_')}">+ Ödeme kaydet</button>${sona}</div>
-      ${ac('od_')?`<div class="izgara">
+      <div class="fin-ozet">${F.map(f=>{const od=aylik?odenenDonem(b,f.kaynak,donem):null;return `<div><b>${esc(kaynakAd(f.kaynak))}</b><span>${f.tutar!=null?para(f.tutar)+(aylik?' / ay':''):'tutar yok'}</span>${aylik?`<span class="${od?'ok':bek.includes(f.kaynak)?'gec':''}">${new Date(donem+'-15').toLocaleDateString('tr-TR',{month:'long'})}: ${od?'ödendi ✓':'bekliyor'}</span>`:''}</div>`}).join('')}</div>
+      <div class="aksiyon" style="justify-content:flex-start">
+        ${odeyebilir.length?`<button class="btn kucuk" onclick="${ac2('od_')}">+ Ödeme kaydet</button>`:''}
+        ${yetkili()?`<button class="btn ikincil kucuk" onclick="${ac2('dg_')}">Değerlendir / paylaşımı değiştir</button>`:''}
+        ${sona}</div>
+      ${ac('od_')&&odeyebilir.length?`<div class="izgara">
+        <div><label>Ödeyen kaynak</label>${secim('odk_'+id,odeyebilir.map(f=>[f.kaynak,kaynakAd(f.kaynak)]),null,'onchange="delete TASLAK[\'odu_'+id+'\'];modalCiz()"')}</div>
+        <div><label>Tutar (TL) *</label><input type="number" min="0" data-t="odu_${id}" value="${esc(T('odu_'+id,secK?.tutar??''))}"></div>
         <div><label>Ödeme tarihi</label><input type="date" data-t="odt_${id}" value="${esc(T('odt_'+id,bugun()))}"></div>
-        <div><label>Tutar (TL) *</label><input type="number" min="0" data-t="odu_${id}" value="${esc(T('odu_'+id,b.onayTutar??''))}"></div>
-        ${aylik?`<div><label>Hangi ayın ödemesi</label><input type="month" data-t="odd_${id}" value="${esc(T('odd_'+id,bugun().slice(0,7)))}"></div>`:''}
+        ${aylik?`<div><label>Hangi ayın ödemesi</label><input type="month" data-t="odd_${id}" value="${esc(T('odd_'+id,donem))}"></div>`:''}
         <div class="tam"><label>Not (opsiyonel)</label><input data-t="odn_${id}" value="${esc(T('odn_'+id))}" placeholder="Ör. eczaneye ödendi, ev sahibine havale"></div>
       </div><div class="aksiyon"><button class="btn" onclick="odemeKaydet('${id}')">Ödemeyi kaydet</button></div>`:''}
+      ${yetkili()&&ac('dg_')?`<div class="panel" style="background:var(--bg)"><b>Değerlendirme</b>
+        <p class="kucuk-yazi" style="margin:4px 0 10px">Tutarı veya ödeyen kaynakları değiştirebilir, yeni değerlendirme tarihi belirleyebilirsiniz. Değişiklik bundan sonraki ödemelere uygulanır; geçmiş ödemeler olduğu gibi kalır.</p>
+        ${finansEditor(b)}
+        <div class="izgara"><div><label>Sonraki değerlendirme tarihi</label><input type="date" data-t="dgt_${id}" value="${esc(T('dgt_'+id,ayEkle(bugun(),3)))}"></div>
+        <div class="tam"><label>Değerlendirme notu</label><textarea rows="2" data-t="dgn_${id}" placeholder="Ör. Oryom'un durumu düzelmedi, aynı paylaşımla 3 ay daha">${esc(T('dgn_'+id))}</textarea></div></div>
+        <div class="aksiyon"><button class="btn ikincil kucuk" onclick="${ac2('dg_')}">Vazgeç</button><button class="btn" onclick="degerlendirmeKaydet('${id}')">Kaydet ve devam ettir</button></div></div>`:''}
     </div>${sonaForm}`;
 }
 function odemeListesi(b){
   const L=(b.odemeler||[]).slice().sort((a,c)=>c.tarih.localeCompare(a.tarih));if(!L.length)return '';
-  return `<h3 style="margin-top:18px">Ödemeler (${L.length}) · toplam ${para(toplamOdenen(b))}</h3><div class="dosya-liste">${L.map(o=>`<div class="dosya"><div><b>${para(o.tutar)}</b>${o.donem?' · '+new Date(o.donem+'-15').toLocaleDateString('tr-TR',{month:'long',year:'numeric'}):''}<br><span class="kucuk-yazi">${tarih(o.tarih)} · ${esc(o.kim)}${o.not?' · '+esc(o.not):''}</span></div></div>`).join('')}</div>`;
+  const kayn={};L.forEach(o=>{const k=o.kaynak||b.kurumId;kayn[k]=(kayn[k]||0)+(Number(o.tutar)||0)});
+  return `<h3 style="margin-top:18px">Ödemeler (${L.length}) · toplam ${para(toplamOdenen(b))}</h3>
+  ${Object.keys(kayn).length>1?`<p class="kucuk-yazi" style="margin:-4px 0 8px">${Object.entries(kayn).map(([k,v])=>esc(kaynakAd(k))+': '+para(v)).join(' · ')}</p>`:''}
+  <div class="dosya-liste">${L.map(o=>`<div class="dosya"><div><b>${para(o.tutar)}</b> · ${esc(kaynakAd(o.kaynak||b.kurumId))}${o.donem?' · '+new Date(o.donem+'-15').toLocaleDateString('tr-TR',{month:'long',year:'numeric'}):''}<br><span class="kucuk-yazi">${tarih(o.tarih)} · ${esc(o.kim)}${o.not?' · '+esc(o.not):''}</span></div></div>`).join('')}</div>`;
 }
 const temizle=(id,...on)=>Object.keys(TASLAK).filter(k=>on.some(o=>k===o+id)).forEach(k=>delete TASLAK[k]);
 async function yardimBaslat(id){
-  const b=S.basvurular[id],tip=T('yst_'+id,b.yardimTipi||'tek'),t=T('kt_'+id,b.talepTutar??''),bas=T('ysb_'+id,bugun());
-  const tutar=t===''?null:Number(t);
-  await kaydetVeLogla(id,{durum:'takip',yardimTipi:tip,onayTutar:tutar,baslangicTarihi:bas,takipTarihi:tip==='aylik'?bas:gunSonra(14),odemeler:b.odemeler||[]},
-    `${kurumAd(b.kurumId)} yardımı başlattı · ${YARDIM_TIP[tip]}${tutar!=null?' · '+para(tutar)+(tip==='aylik'?' / ay':''):''}`);
-  temizle(id,'yst_','kt_','ysb_');toast('Yardım başlatıldı · durum: devam ediyor');
+  const b=S.basvurular[id],tip=T('yst_'+id,b.yardimTipi||'tek'),bas=T('ysb_'+id,bugun()),deg=T('ysd_'+id,tip==='aylik'?ayEkle(bugun(),3):'');
+  let F;
+  try{ if(yetkili())F=finansOku(id); else {const t=T('kt_'+id,b.talepTutar??'');F=[{kaynak:b.kurumId,tutar:t===''?null:Number(t)}]} }catch(e){return toast(e.message,'hata')}
+  const top=F.every(f=>f.tutar==null)?null:F.reduce((t,f)=>t+(f.tutar||0),0);
+  await kaydetVeLogla(id,{durum:'takip',yardimTipi:tip,onayTutar:top,finansman:F,finansKaynaklari:F.map(f=>f.kaynak),degerlendirmeTarihi:deg||null,baslangicTarihi:bas,takipTarihi:tip==='aylik'?bas:gunSonra(14),odemeler:b.odemeler||[]},
+    `Yardım başlatıldı · ${YARDIM_TIP[tip]}${top!=null?' · '+para(top)+(tip==='aylik'?' / ay':''):''} · finansman: ${F.map(f=>kaynakAd(f.kaynak)+(f.tutar!=null?' '+para(f.tutar):'')).join(', ')}${deg?' · değerlendirme '+tarih(deg):''}`);
+  delete FIN[id];temizle(id,'yst_','kt_','ysb_','ysd_');toast('Yardım başlatıldı · durum: devam ediyor');
+}
+async function degerlendirmeKaydet(id){
+  const b=S.basvurular[id];let F;try{F=finansOku(id)}catch(e){return toast(e.message,'hata')}
+  const top=F.reduce((t,f)=>t+f.tutar,0),deg=T('dgt_'+id,ayEkle(bugun(),3)),n=T('dgn_'+id).trim();
+  const eski=finans(b).map(f=>kaynakAd(f.kaynak)+' '+para(f.tutar)).join(', '),yeni=F.map(f=>kaynakAd(f.kaynak)+' '+para(f.tutar)).join(', ');
+  await kaydetVeLogla(id,{finansman:F,finansKaynaklari:F.map(f=>f.kaynak),onayTutar:top,degerlendirmeTarihi:deg||null,sonDegerlendirme:simdi()},
+    `Değerlendirildi · ${eski===yeni?'aynı paylaşımla devam':'finansman: '+eski+' → '+yeni}${deg?' · sonraki değerlendirme '+tarih(deg):''}${n?' · '+n:''}`);
+  delete FIN[id];temizle(id,'dg_','dgt_','dgn_');toast('Değerlendirme kaydedildi');
 }
 async function odemeKaydet(id){
-  const b=S.basvurular[id],aylik=b.yardimTipi==='aylik',tarihV=T('odt_'+id,bugun()),tu=Number(T('odu_'+id,b.onayTutar??''));
+  const b=S.basvurular[id],aylik=b.yardimTipi==='aylik',k=T('odk_'+id),fk=finans(b).find(f=>f.kaynak===k);
+  if(!fk||!kaynakYetki(k))return toast('Bu kaynak adına ödeme kaydedemezsiniz','hata');
+  const tarihV=T('odt_'+id,bugun()),tu=Number(T('odu_'+id,fk.tutar??''));
   if(!tu||tu<0)return toast('Ödeme tutarını girin','hata');
-  const o={id:uid(),tarih:tarihV,tutar:tu,donem:aylik?T('odd_'+id,bugun().slice(0,7)):'',not:T('odn_'+id).trim(),kim:USER.ad,kayit:simdi()};
+  const donem=aylik?T('odd_'+id,vadeDonem(b)):'';
+  if(aylik&&odenenDonem(b,k,donem)&&!TASLAK['odtekrar_'+id]){TASLAK['odtekrar_'+id]=1;return toast(`${kaynakAd(k)} bu ayın ödemesini zaten kaydetmiş. Yine de eklemek için tekrar basın.`,'hata')}
+  const o={id:uid(),kaynak:k,tarih:tarihV,tutar:tu,donem,not:T('odn_'+id).trim(),kim:USER.ad,kayit:simdi()};
   const patch={gerceklesenTutar:toplamOdenen(b)+tu,guncelleme:simdi()};
-  if(aylik){const sonraki=ayEkle((o.donem||tarihV.slice(0,7))+'-'+(b.baslangicTarihi||tarihV).slice(8,10),1);if(!b.takipTarihi||sonraki>b.takipTarihi)patch.takipTarihi=sonraki}
+  if(aylik){ // tüm kaynaklar o ayı ödediyse sonraki ödeme tarihi bir ay ileri gider
+    const sim={...b,odemeler:[...(b.odemeler||[]),o]};
+    if(finans(b).every(f=>odenenDonem(sim,f.kaynak,donem))){const sonraki=ayEkle(donem+'-'+(b.baslangicTarihi||tarihV).slice(8,10),1);if(!b.takipTarihi||sonraki>b.takipTarihi)patch.takipTarihi=sonraki}
+  }
   await Store.listeyeEkle('basvurular',id,'odemeler',o,patch);
-  await Store.listeyeEkle('basvurular',id,'gecmis',olay(USER.ad,`Ödeme kaydedildi · ${para(tu)}${o.donem?' · '+new Date(o.donem+'-15').toLocaleDateString('tr-TR',{month:'long',year:'numeric'}):''}`));
-  temizle(id,'od_','odt_','odu_','odd_','odn_');toast('Ödeme kaydedildi'+(patch.takipTarihi?` · sonraki ödeme ${tarih(patch.takipTarihi)}`:''));
+  await Store.listeyeEkle('basvurular',id,'gecmis',olay(USER.ad,`Ödeme kaydedildi · ${kaynakAd(k)} · ${para(tu)}${donem?' · '+new Date(donem+'-15').toLocaleDateString('tr-TR',{month:'long',year:'numeric'}):''}`));
+  temizle(id,'od_','odt_','odu_','odd_','odn_','odk_','odtekrar_');toast('Ödeme kaydedildi'+(patch.takipTarihi?` · sonraki ödeme ${tarih(patch.takipTarihi)}`:''));
 }
 async function yardimSonaErdir(id){
   const n=T('sen_'+id),a=T('sea_'+id).trim();
@@ -1016,15 +1095,15 @@ async function kisiKaydet(id){
    ===================================================================== */
 function vakaTakip(){
   if(TASLAK.vt_kurum===undefined&&!yetkili())TASLAK.vt_kurum=USER.kurumId;
-  const ku=T('vt_kurum'),du=T('vt_durum'),sg=T('vt_gec',false),so=T('vt_odeme',false);
-  const L=B().filter(b=>(du?b.durum===du:['onay','takip','bilgi'].includes(b.durum))&&(!ku||b.kurumId===ku)&&(!sg||gecikti(b))&&(!so||odemeGunu(b)))
+  const ku=T('vt_kurum'),du=T('vt_durum'),sg=T('vt_gec',false),so=T('vt_odeme',false),sd=T('vt_deg',false);
+  const L=B().filter(b=>(du?b.durum===du:['onay','takip','bilgi'].includes(b.durum))&&(!ku||b.kurumId===ku||finans(b).some(f=>f.kaynak===ku))&&(!sg||gecikti(b))&&(!so||odemeGunu(b))&&(!sd||degerlendirmeGeldi(b)))
     .sort((a,b)=>(a.takipTarihi||'9').localeCompare(b.takipTarihi||'9'));
   const sut=[['onay','Atandı · yardım başlamadı'],['takip','Devam eden yardımlar'],['bilgi','Ek bilgi bekleniyor'],['tamam','Sona eren yardımlar']].filter(([d])=>du?d===du:d!=='tamam');
   const kart=b=>{const son=(b.notlar||[]).slice(-1)[0];return `<div class="vaka ${gecikti(b)?'gecikti':''}" onclick="modalAc('basvuru','${b.id}')">
     <div style="display:flex;justify-content:space-between;gap:8px"><span class="no">${esc(b.no)}</span>${oncRozet(b.oncelik)}</div>
     <b>${esc(b.kisiAd)}</b>
     <p>${esc((b.kategoriler||[]).join(', '))}${b.kurumId?' · <b style="color:var(--ink)">'+esc(kurumAd(b.kurumId))+'</b>':''}</p>
-    ${b.durum==='takip'?`<p>${esc(YARDIM_TIP[b.yardimTipi]||'')} · ${tutarAy(b)} · ödenen ${para(toplamOdenen(b))}</p>`:''}
+    ${b.durum==='takip'?`<p>${esc(YARDIM_TIP[b.yardimTipi]||'')} · ${tutarAy(b)} · ödenen ${para(toplamOdenen(b))}</p>${finans(b).some(f=>f.kaynak!==b.kurumId)?`<p>Ödeyen: ${finansYaz(b)}</p>`:''}${b.degerlendirmeTarihi?`<p class="${degerlendirmeGeldi(b)?'gec':''}">Değerlendirme: ${tarih(b.degerlendirmeTarihi)}${degerlendirmeGeldi(b)?' · zamanı geldi':''}</p>`:''}`:''}
     ${b.durum==='tamam'?'':`<p class="${gecikti(b)||odemeGunu(b)?'gec':''}">${b.durum==='takip'&&b.yardimTipi==='aylik'?'Sonraki ödeme':'Takip'}: ${b.takipTarihi?tarih(b.takipTarihi):'tarih yok'}${odemeGunu(b)?' · ödeme günü geldi':gecikti(b)?' · gecikti':''}</p>`}
     ${b.durum==='tamam'?`<p>Sona erdi ${tarih(b.kapanisTarihi||b.guncelleme)} · <b style="color:var(--ink)">${esc(b.sonlanmaNedeni||'neden belirtilmemiş')}</b>${(b.odemeler||[]).length?' · ödenen '+para(toplamOdenen(b)):''}</p>`:''}
     ${son?`<p>“${esc(son.metin.slice(0,90))}${son.metin.length>90?'…':''}”</p>`:''}</div>`};
@@ -1034,6 +1113,7 @@ function vakaTakip(){
     <div style="min-width:220px">${secim('vt_durum',[['onay','Atandı · yardım başlamadı'],['takip','Devam ediyor'],['bilgi','Ek bilgi bekleniyor'],['tamam','Sona erdi']],'Tüm açık vakalar','onchange="ciz()"')}</div>
     <label class="chip" style="margin:0"><input type="checkbox" data-t="vt_gec" ${sg?'checked':''} onchange="ciz()">Takip tarihi geçenler</label>
     <label class="chip" style="margin:0"><input type="checkbox" data-t="vt_odeme" ${so?'checked':''} onchange="ciz()">Ödeme günü gelenler</label>
+    <label class="chip" style="margin:0"><input type="checkbox" data-t="vt_deg" ${sd?'checked':''} onchange="ciz()">Değerlendirmesi gelenler</label>
   </div>
   <div class="pano" style="${sut.length===1?'grid-template-columns:1fr':''}">${sut.map(([d,ad])=>{const x=L.filter(b=>b.durum===d);return `<div class="sutun"><h3><span>${ad}</span><span>${x.length}</span></h3>${x.map(kart).join('')||'<p class="kucuk-yazi">Vaka yok.</p>'}</div>`}).join('')}</div>`;
 }
@@ -1167,6 +1247,8 @@ function raporlar(){
   <div class="raporlar">
     ${cubuk('Kuruma göre yönlendirme',S.ayarlar.kurumlar.map(k=>{const x=onaylanan.filter(b=>b.kurumId===k.id);return [k.ad,x.length,para(x.reduce((s,b)=>s+(Number(b.onayTutar)||0),0))]}))}
     ${cubuk('Kategoriye göre başvuru',Object.entries(kat).sort((a,b)=>b[1]-a[1]))}
+    ${(()=>{const ko={};L.forEach(b=>(b.odemeler||[]).forEach(o=>{const k=o.kaynak||b.kurumId;ko[k]=(ko[k]||0)+(Number(o.tutar)||0)}));return cubuk('Kaynağa göre ödenen',Object.entries(ko).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[kaynakAd(k),v]),para)})()}
+    ${(()=>{const ky={};L.filter(b=>b.durum==='takip'&&b.yardimTipi==='aylik').forEach(b=>finans(b).forEach(f=>ky[f.kaynak]=(ky[f.kaynak]||0)+(Number(f.tutar)||0)));return cubuk('Aylık ödeme yükü · kaynaklara göre',Object.entries(ky).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[kaynakAd(k),v]),para)})()}
     ${cubuk('Sona erme nedenleri',Object.entries(neden).sort((a,b)=>b[1]-a[1]))}
     ${cubuk('Duruma göre',Object.entries(DURUM).map(([k,v])=>[v.ad,say(b=>b.durum===k)]).filter(x=>x[1]))}
     ${cubuk('Aylık başvuru sayısı',Object.entries(ay).sort().map(([k,v])=>[new Date(k+'-15').toLocaleDateString('tr-TR',{month:'long',year:'numeric'}),v]))}
@@ -1174,9 +1256,9 @@ function raporlar(){
   </div>`;
 }
 function csvMetin(){
-  const bas=['No','Tarih','Kişi','Telefon','Kategoriler','Öncelik','Durum','Kurum','İhtiyaç','Kişi katkısı','Aile katkısı','Diğer katkı','Diğer katkı açıklaması','Net ihtiyaç','Başvuruyu yapan','Yardım süresi','Onaylanan tutar','Toplam ödenen','Ödeme sayısı','Sona erme nedeni','Kaydeden','Karar veren','Takip tarihi'];
+  const bas=['No','Tarih','Kişi','Telefon','Kategoriler','Öncelik','Durum','Kurum','İhtiyaç','Kişi katkısı','Aile katkısı','Diğer katkı','Diğer katkı açıklaması','Net ihtiyaç','Başvuruyu yapan','Yardım süresi','Finansman','Değerlendirme tarihi','Onaylanan tutar','Toplam ödenen','Ödeme sayısı','Sona erme nedeni','Kaydeden','Karar veren','Takip tarihi'];
   const h=v=>`"${String(v??'').replace(/"/g,'""')}"`;
-  return [bas,...raporVeri().sort((a,b)=>a.olusturma.localeCompare(b.olusturma)).map(b=>[b.no,tarih(b.olusturma),b.kisiAd,b.kisiTel,(b.kategoriler||[]).join(', '),ONCELIK[b.oncelik]?.ad,DURUM[b.durum]?.ad,b.kurumId?kurumAd(b.kurumId):'',b.ihtiyacTutar,b.kisiKatki,b.aileKatki,b.digerKatki,b.digerKatkiAcik,b.talepTutar,(b.basvuranTip||'Kendisi')+(b.basvuranAcik?' – '+b.basvuranAcik:''),YARDIM_TIP[b.yardimTipi]||'',b.onayTutar,(b.odemeler||[]).length?toplamOdenen(b):b.gerceklesenTutar,(b.odemeler||[]).length,b.sonlanmaNedeni||'',b.olusturan,b.kararVeren,b.takipTarihi])].map(r=>r.map(h).join(';')).join('\n');
+  return [bas,...raporVeri().sort((a,b)=>a.olusturma.localeCompare(b.olusturma)).map(b=>[b.no,tarih(b.olusturma),b.kisiAd,b.kisiTel,(b.kategoriler||[]).join(', '),ONCELIK[b.oncelik]?.ad,DURUM[b.durum]?.ad,b.kurumId?kurumAd(b.kurumId):'',b.ihtiyacTutar,b.kisiKatki,b.aileKatki,b.digerKatki,b.digerKatkiAcik,b.talepTutar,(b.basvuranTip||'Kendisi')+(b.basvuranAcik?' – '+b.basvuranAcik:''),YARDIM_TIP[b.yardimTipi]||'',b.kurumId?finans(b).map(f=>kaynakAd(f.kaynak)+(f.tutar!=null?' '+f.tutar:'')).join(' + '):'',b.degerlendirmeTarihi||'',b.onayTutar,(b.odemeler||[]).length?toplamOdenen(b):b.gerceklesenTutar,(b.odemeler||[]).length,b.sonlanmaNedeni||'',b.olusturan,b.kararVeren,b.takipTarihi])].map(r=>r.map(h).join(';')).join('\n');
 }
 function csvIndir(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csvMetin()],{type:'text/csv;charset=utf-8'}));a.download=`hbsk-rapor-${bugun()}.csv`;a.click();toast('İndiriliyor… (açılmazsa "CSV\'yi kopyala"yı kullanın)')}
 async function csvKopyala(){try{await navigator.clipboard.writeText(csvMetin());toast('CSV panoya kopyalandı, Excel\'e yapıştırabilirsiniz')}catch(e){toast('Kopyalanamadı','hata')}}
@@ -1279,6 +1361,10 @@ function ayarlar(){
       <label>Baktığı kategoriler</label>
       <div class="chipler iki">${S.ayarlar.kategoriler.map(c=>`<label class="chip"><input type="checkbox" name="ay_kat_${i}" value="${esc(c)}" ${(k.kategoriler||[]).includes(c)?'checked':''} ${dis}>${esc(c)}</label>`).join('')}</div></div>`).join('')}
   ${y?'<div class="aksiyon"><button class="btn" onclick="kurumKaydet()">Kurumları kaydet</button></div>':''}</div>
+  <div class="kart"><h3>Diğer finansman kaynakları</h3><p class="kucuk-yazi">Kurumlar dışında vakaların masrafına katılabilen kaynaklar (ör. Hahambaşılık). Yardım başlatılırken veya değerlendirmede ödeyen olarak seçilebilir.</p>
+    <div class="chipler iki">${(S.ayarlar.digerKaynaklar||[]).map((k,i)=>`<span class="chip">${esc(k.ad)}${y?` <button class="link" style="padding:0 0 0 4px" aria-label="Sil" onclick="kaynakSil(${i})">×</button>`:''}</span>`).join('')}</div>
+    ${y?`<div style="display:flex;gap:10px;margin-top:12px"><input id="ay_yeniKaynak" placeholder="Yeni kaynak adı" onkeydown="if(event.key==='Enter')kaynakEkle()"><button class="btn" onclick="kaynakEkle()">Ekle</button></div>`:''}
+  </div>
   <div class="kart"><h3>Yardım kategorileri</h3>
     <div class="chipler iki">${S.ayarlar.kategoriler.map((c,i)=>`<span class="chip">${esc(c)}${y?` <button class="link" style="padding:0 0 0 4px" aria-label="Sil" onclick="kategoriSil(${i})">×</button>`:''}</span>`).join('')}</div>
     ${y?`<div style="display:flex;gap:10px;margin-top:12px"><input id="ay_yeniKat" placeholder="Yeni kategori adı" onkeydown="if(event.key==='Enter')kategoriEkle()"><button class="btn" onclick="kategoriEkle()">Ekle</button></div>`:''}
@@ -1295,6 +1381,8 @@ async function kurumKaydet2(){
   const k=S.ayarlar.kurumlar.map((x,i)=>({...x,ad:$('#ay_ad_'+i).value.trim()||x.ad,iletisim:$('#ay_il_'+i).value.trim(),alan:$('#ay_alan_'+i).value.trim(),kategoriler:$$(`input[name=ay_kat_${i}]:checked`).map(c=>c.value)}));
   await Store.ayarKaydet({kurumlar:k});S.ayarlar.kurumlar=k;delete TASLAK.ayarKirli;toast('Kurumlar kaydedildi');ciz();
 }
+async function kaynakEkle(){const v=$('#ay_yeniKaynak').value.trim();if(!v)return;const L=S.ayarlar.digerKaynaklar||[];if(kaynaklar().some(k=>k.ad.toLocaleLowerCase('tr')===v.toLocaleLowerCase('tr')))return toast('Bu kaynak zaten var','hata');await Store.ayarKaydet({digerKaynaklar:[...L,{id:'d'+uid(),ad:v}]});delete TASLAK.ayarKirli;ciz()}
+async function kaynakSil(i){const L=S.ayarlar.digerKaynaklar||[],k=L[i];if(Object.values(S.basvurular).some(b=>finans(b).some(f=>f.kaynak===k.id)||(b.odemeler||[]).some(o=>o.kaynak===k.id)))return toast(`“${k.ad}” vakalarda kullanılıyor, silinemez`,'hata');await Store.ayarKaydet({digerKaynaklar:L.filter((_,j)=>j!==i)});delete TASLAK.ayarKirli;ciz()}
 async function kategoriEkle(){const v=$('#ay_yeniKat').value.trim();if(!v)return;if(S.ayarlar.kategoriler.includes(v))return toast('Bu kategori zaten var','hata');await Store.ayarKaydet({kategoriler:[...S.ayarlar.kategoriler,v]});delete TASLAK.ayarKirli;ciz()}
 async function kategoriSil(i){const c=S.ayarlar.kategoriler[i];if(B().some(b=>(b.kategoriler||[]).includes(c))&&!TASLAK['sil_'+c]){TASLAK['sil_'+c]=1;return toast(`“${c}” kullanılan bir kategori. Silmek için tekrar × basın.`,'hata')}await Store.ayarKaydet({kategoriler:S.ayarlar.kategoriler.filter((_,j)=>j!==i)});delete TASLAK.ayarKirli;ciz()}
 function demoSifirla(){if(!TASLAK.sifirla){TASLAK.sifirla=1;return toast('Tüm demo verisi silinip örnekler yüklenecek. Onay için tekrar basın.','hata')}delete TASLAK.sifirla;tohumla();demoKaydet();toast('Demo verisi sıfırlandı');git('')}
@@ -1313,7 +1401,7 @@ function tohumla(){
   const kurumKul={k1:'u_ka',k2:'u_kb',k3:'u_kc'};
   const ornek=[
     [0,['İlaç desteği'],'Kronik KOAH tedavisi. SGK\'nın karşılamadığı inhaler ve ilaç farkı her ay yaklaşık 2.500 TL.','normal',2500,'tamam','k1',45,{yardimTipi:'aylik',onayTutar:2500,baslangicTarihi:gunSonra(-44),gerceklesenTutar:7500,sonlanmaNedeni:'Tedavi tamamlandı',kapanisTarihi:new Date(Date.now()-5*864e5).toISOString(),sonucNot:'Doktor tedaviyi sonlandırdı; 3 aylık ilaç bedeli eczaneye ödendi.',odemeler:[1,2,3].map(n=>({id:'o'+n,tarih:ayEkle(gunSonra(-44),n-1),tutar:2500,donem:ayEkle(gunSonra(-44),n-1).slice(0,7),not:'Eczaneye ödendi',kim:'OrAhayim Yetkilisi',kayit:simdi()}))},'u_ka','u_ka:k1 u_k1:k1 u_kc:k1'],
-    [1,['Kira / barınma','Fatura desteği'],'İş kaybı sonrası 2 aylık kira ve doğalgaz borcu birikti. 3 çocuklu aile.','yuksek',18000,'takip','k2',20,{yardimTipi:'aylik',onayTutar:7500,baslangicTarihi:gunSonra(-16),gerceklesenTutar:7500,odemeler:[{id:'o4',tarih:gunSonra(-16),tutar:7500,donem:gunSonra(-16).slice(0,7),not:'Ev sahibine havale',kim:'Oryom Yetkilisi',kayit:simdi()}]},'u_kb','u_kb:k2 u_ka:k2 u_k2:k2'],
+    [1,['Kira / barınma','Fatura desteği'],'İş kaybı sonrası 2 aylık kira ve doğalgaz borcu birikti. 3 çocuklu aile.','yuksek',18000,'takip','k2',20,{yardimTipi:'aylik',onayTutar:7500,finansman:[{kaynak:'k3',tutar:3750},{kaynak:'hb',tutar:3750}],finansKaynaklari:['k3','hb'],degerlendirmeTarihi:ayEkle(gunSonra(-16),3),takipTarihi:ayEkle(gunSonra(-16),1),baslangicTarihi:gunSonra(-16),gerceklesenTutar:7500,odemeler:[{id:'o4',kaynak:'k3',tarih:gunSonra(-16),tutar:3750,donem:gunSonra(-16).slice(0,7),not:'Ev sahibine havale',kim:'Matan Baseter Yetkilisi',kayit:simdi()},{id:'o5',kaynak:'hb',tarih:gunSonra(-15),tutar:3750,donem:gunSonra(-16).slice(0,7),not:'',kim:'Hahambaşılık Yetkilisi 1',kayit:simdi()}]},'u_kc','u_kc:k2 u_kb:k2 u_k2:k2'],
     [2,['Evde bakım / bakıcı'],'Kalça ameliyatı sonrası evde yalnız. Günlük bakım ve haftalık hastane ulaşımı gerekiyor.','acil',null,'onay','k1',9,{},'u_kc','u_kc:k1 u_ka:k1 u_k1:k1'],
     [3,['Tahlil ve görüntüleme'],'MR çekimi için özel hastane farkı. Proforma teslim alındı.','normal',7500,'yeni',null,1,{},'u_ka','u_ka:k1 u_k1:k1'],
     [4,['Diş tedavisi'],'Protez yenilenmesi gerekiyor, mevcut protez kırık.','normal',12000,'bilgi',null,6,{koordNot:'Diş hekiminden yazılı fiyat teklifi istensin.'},'u_kb','u_kb:k1'],
