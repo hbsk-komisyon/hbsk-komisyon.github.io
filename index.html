@@ -50,6 +50,7 @@ nav a{flex:none;padding:12px 12px;text-decoration:none;color:var(--soluk);font-w
 nav a.aktif{color:var(--ink);border-color:var(--ana)}
 nav b{background:var(--pembe);color:light-dark(#8a1c3a,#ffd6e0);border-radius:99px;font-size:12px;padding:0 7px}
 @media(max-width:600px){header .alt,header .ad{display:none}}
+@media(max-width:480px){header .rol{display:none}}
 </style>
 <div id="uygulama" class="gizli">
 <header>
@@ -147,7 +148,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:color-mix(in srgb,var(--ana) 6
 .menu .ik{flex:none;width:50px;height:50px;border-radius:12px;background:var(--siyah);color:#fff;display:grid;place-items:center}
 .menu .ik svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2}
 .menu b{display:block;font-size:17px}.menu span{font-size:14px;color:var(--soluk)}
-.menu em{font-style:normal;background:var(--pembe);color:light-dark(#8a1c3a,#ffd6e0);font-weight:700;font-size:12.5px;border-radius:99px;padding:2px 8px;margin-left:auto;align-self:flex-start;white-space:nowrap}
+.menu em{display:table;margin-top:6px;font-style:normal;background:var(--pembe);color:light-dark(#8a1c3a,#ffd6e0);font-weight:700;font-size:12.5px;border-radius:99px;padding:2px 9px;white-space:nowrap}
 /* kişi seçimi */
 .ara-sonuc{margin:6px 0 10px}
 .ara-sonuc button{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--cizgi);border-radius:8px;padding:10px 12px;margin-bottom:6px;cursor:pointer}
@@ -373,7 +374,7 @@ function fbDinle(){
   const dinle=(ad,q)=>q.onSnapshot(sn=>{parca[ad]={};sn.forEach(d=>parca[ad][d.id]={...d.data(),id:d.id});S.basvurular=Object.assign({},...Object.values(parca));canliYenile()},hata);
   const col=fdb.collection('basvurular');
   dinle('hepsi',col);
-  if(yetkili()||yonetici()){
+  {
     fdb.collection('kullanicilar').onSnapshot(sn=>{S.kullanicilar={};sn.forEach(d=>S.kullanicilar[d.id]={...d.data(),id:d.id});canliYenile()},hata);
   }
   fdb.doc('ayarlar/genel').onSnapshot(d=>{if(d.exists)S.ayarlar={...kopya(VARSAYILAN_AYAR),...d.data()};ayarGeldi()},e=>toast('Ayarlar okunamadı: '+e.message,'hata'));
@@ -557,8 +558,8 @@ function basla(){$('#giris').classList.add('gizli');$('#uygulama').classList.rem
 /* =====================================================================
    YÖNLENDİRME
    ===================================================================== */
-const MENU=[['','Ana menü'],['yeni','Yeni başvuru'],['basvurular','Mevcut başvurular'],['kisiler','Kişi kayıtları'],['takip','Vaka takip'],['onay','Onay / oylama'],['raporlar','Raporlar'],['kullanicilar','Kullanıcılar',1],['ayarlar','Ayarlar',1]];
-const KOORD_ROTALARI=['kullanicilar','ayarlar'];
+const MENU=[['','Ana menü'],['yeni','Yeni başvuru'],['basvurular','Mevcut başvurular'],['kisiler','Kişi kayıtları'],['takip','Vaka takip'],['onay','Onay / oylama'],['raporlar','Raporlar'],['kullanicilar','Kullanıcılar'],['ayarlar','Ayarlar',1]];
+const KOORD_ROTALARI=['ayarlar'];
 const rota = ()=>location.hash.slice(1);
 const GORUNUM = {'':anaMenu, yeni:yeniBasvuru, basvurular:basvuruListe, kisiler:kisiListe, takip:vakaTakip, onay:onayEkrani, raporlar:raporlar, kullanicilar:kullaniciListe, ayarlar:ayarlar};
 function ciz(canli=false){
@@ -600,7 +601,7 @@ function anaMenu(){
     ['takip','Vaka takip ekranı',`${akt} aktif vaka`,gec?`${gec} gecikmiş`:''],
     ['onay','Onay ekranı','Yetki alanı oylaması',bek?`${bek} oyunuzu bekliyor`:''],
     ['raporlar','Raporlar','Kategori, kurum ve dönem özetleri',''],
-    ['kullanicilar','Kullanıcılar',`${Object.keys(S.kullanicilar).length} kullanıcı · hesap aç, rol ver`,Object.values(S.kullanicilar).filter(u=>u.aktif&&u.sifreDegistirmeli).length?`${Object.values(S.kullanicilar).filter(u=>u.aktif&&u.sifreDegistirmeli).length} ilk giriş bekliyor`:''],
+    ['kullanicilar','Kullanıcılar',`${Object.values(S.kullanicilar).filter(u=>u.aktif).length} aktif kullanıcı${yonetici()?' · hesap aç, yetki ver':''}`,yonetici()&&Object.values(S.kullanicilar).filter(u=>u.aktif&&u.sifreDegistirmeli).length?`${Object.values(S.kullanicilar).filter(u=>u.aktif&&u.sifreDegistirmeli).length} ilk giriş bekliyor`:''],
     ['ayarlar','Ayarlar','Kurumlar ve yardım kategorileri','']
   ].filter(k=>(!KOORD_ROTALARI.includes(k[0])||yonetici())&&!(k[0]==='yeni'&&!can('basvuru')));
   return `<div class="karsilama">
@@ -621,7 +622,7 @@ function anaMenu(){
       <a href="#basvurular" onclick="filtreSifirla();TASLAK.bl_durum='tamam'"><b>${L.filter(b=>b.durum==='tamam').length}</b><span>Sona eren →</span></a>
     </div>
   </div>
-  <div class="menu">${kartlar.map(([k,b,s,e])=>`<a href="#${k}"><div class="ik"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">${IK[k]}</svg></div><div><b>${b}</b><span>${s}</span></div>${e?`<em>${e}</em>`:''}</a>`).join('')}</div>
+  <div class="menu">${kartlar.map(([k,b,s,e])=>`<a href="#${k}"><div class="ik"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">${IK[k]}</svg></div><div><b>${b}</b><span>${s}</span>${e?`<em>${e}</em>`:''}</div></a>`).join('')}</div>
   ${MOD==='demo'?'<p class="kucuk-yazi" style="margin-top:18px">Demo mod · örnek kayıtlar gösteriliyor, veriler yalnızca bu tarayıcıda.</p>':''}`;
 }
 
@@ -1298,10 +1299,12 @@ async function csvKopyala(){try{await navigator.clipboard.writeText(csvMetin());
 function kullaniciListe(){
   const L=Object.values(S.kullanicilar).sort((a,b)=>a.ad.localeCompare(b.ad,'tr'));
   const durum=u=>!u.aktif?rozetRenk('Pasif','#5b6560'):u.sifreDegistirmeli?rozetRenk('İlk giriş bekleniyor','#c46a00'):rozetRenk('Aktif','#00875a');
-  return `<div class="ust"><h2>Kullanıcılar</h2><button class="btn" onclick="modalAc('kullanici','yeni')">+ Yeni kullanıcı</button></div>
-  ${L.length?`<div class="liste">${L.map(u=>`<div class="satir-kart" style="--c:${rolYetkileri(u).includes('yonetim')?'var(--siyah)':rolYetkileri(u).length?'var(--ana)':'var(--cizgi)'}" onclick="modalAc('kullanici','${u.id}')">
-    <div class="sk-ust"><span class="sk-ad">${esc(u.ad)}${u.id===USER.uid?' <span class="kucuk-yazi">(siz)</span>':''}</span>${durum(u)}</div>
-    <div class="sk-alt"><span><b>${sablonAdi(rolYetkileri(u))}</b>${u.kurumId?' · '+esc(kurumAd(u.kurumId)):''}</span><span class="kucuk-yazi">${esc(u.kullaniciAdi)} · ${esc(u.eposta)}</span></div>
+  const y=yonetici(), G=y?L:L.filter(u=>u.aktif);
+  return `<div class="ust"><h2>Kullanıcılar</h2>${y?`<button class="btn" onclick="modalAc('kullanici','yeni')">+ Yeni kullanıcı</button>`:''}</div>
+  ${y?'':'<p class="kucuk-yazi" style="margin-top:-6px">Uygulamayı kullanan kişiler ve yetkileri. Kullanıcı ekleme ve düzenleme yönetim yetkisi olanlar tarafından yapılır.</p>'}
+  ${G.length?`<div class="liste">${G.map(u=>`<div class="satir-kart" style="--c:${rolYetkileri(u).includes('yonetim')?'var(--siyah)':rolYetkileri(u).length?'var(--ana)':'var(--cizgi)'}" onclick="modalAc('kullanici','${u.id}')">
+    <div class="sk-ust"><span class="sk-ad">${esc(u.ad)}${u.id===USER.uid?' <span class="kucuk-yazi">(siz)</span>':''}</span>${y?durum(u):''}</div>
+    <div class="sk-alt"><span><b>${sablonAdi(rolYetkileri(u))}</b>${u.kurumId?' · '+esc(kurumAd(u.kurumId)):''}</span>${y?`<span class="kucuk-yazi">${esc(u.kullaniciAdi)} · ${esc(u.eposta)}</span>`:''}</div>
   </div>`).join('')}</div>`:`<div class="kart">${bos('Kullanıcı yok.')}</div>`}`;
 }
 function yetkiKutulari(y){
@@ -1310,7 +1313,15 @@ function yetkiKutulari(y){
 }
 function yetkiSablon(k){const ys=SABLONLAR[k][1];$$('input[name=ku_yetki]').forEach(c=>c.checked=ys.includes(c.value))}
 const yetkiOku = ()=>$$('input[name=ku_yetki]:checked').map(c=>c.value);
+function kullaniciGoster(u){
+  const ys=rolYetkileri(u);
+  return `<div class="modal-bas"><div><div class="no">Kullanıcı</div><h2 style="margin:4px 0">${esc(u.ad)}</h2></div><button class="kapat" onclick="modalKapat()" aria-label="Kapat">×</button></div>
+  <div class="bilgi"><div><span>Kurum</span>${u.kurumId?esc(kurumAd(u.kurumId)):'—'}</div><div><span>Yetki şablonu</span>${sablonAdi(ys)}</div></div>
+  <label style="margin-top:0">Yetkiler</label>
+  ${ys.length?`<div class="yetkiler">${YETKILER.filter(y=>ys.includes(y[0])).map(([k,ad,ac])=>`<div class="yetki" style="cursor:default"><span><b>${ad}</b><small>${ac}</small></span></div>`).join('')}</div>`:'<p>Yalnızca görüntüleme</p>'}`;
+}
 function kullaniciDetay(id){
+  if(!yonetici()){const u=S.kullanicilar[id];return u?kullaniciGoster(u):''}
   const yeni=id==='yeni',u=yeni?{aktif:true,kurumId:'',yetkiler:SABLONLAR.kurum[1]}:S.kullanicilar[id];if(!u)return '';
   const ep=TASLAK['ep_'+id];
   return `<div class="modal-bas"><div><div class="no">${yeni?'Yeni kullanıcı':'Kullanıcı · '+esc(u.kullaniciAdi)}</div><h2 style="margin:4px 0">${yeni?'Kullanıcı aç':esc(u.ad)}</h2>${yeni?'':(!u.aktif?rozetRenk('Pasif','#5b6560'):u.sifreDegistirmeli?rozetRenk('İlk giriş bekleniyor','#c46a00'):rozetRenk('Aktif','#00875a'))}</div><button class="kapat" onclick="modalKapat()" aria-label="Kapat">×</button></div>
