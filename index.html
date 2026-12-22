@@ -242,7 +242,7 @@ const ONCELIK = {acil:{ad:'Acil',renk:'#c0283f',s:0}, yuksek:{ad:'Yüksek',renk:
 const YETKILER = [
   ['kisi','Kişi kaydı','Kişi ekleme ve kişi bilgilerini düzenleme'],
   ['basvuru','Başvuru girişi','Yeni başvuru açma, ek bilgi istenen başvuruyu tamamlama'],
-  ['oy','Oy verme','Yetki alanı oylamasına katılma (oy sayısına dahil edilir)'],
+  ['oy','Oy verme','Kurumu adına yetki alanı oylamasına katılma (kurum başına tek oy)'],
   ['vaka','Vaka yürütme','Kurumuna atanan vakada yardımı başlatma, takip, sona erdirme'],
   ['odeme','Ödeme girişi','Kurumunun payına düşen ödemeleri kaydetme'],
   ['koord','Koordinasyon','Ret / ek bilgi, eşitlikte karar, finansman paylaşımı ve değerlendirme, tüm vakalarda işlem'],
@@ -313,7 +313,7 @@ const oncRozet = o=>{const x=ONCELIK[o]||ONCELIK.normal;return `<span class="onc
 const bos = m=>`<div class="bos">${m}</div>`;
 // herkes tüm başvuruları görür; işlem yetkisi ilgili() ile sınırlı
 const gorunur = b=>!!USER;
-const oyBekliyor = b=>can('oy')&&b.durum==='yeni'&&!(b.oylar||{})[USER.uid]&&oySonucu(b).tip!=='esitlik';
+const oyBekliyor = b=>can('oy')&&!!USER.kurumId&&b.durum==='yeni'&&!kurumOylari(b)[USER.kurumId]&&oySonucu(b).tip!=='esitlik';
 const ilgili = b=>!!USER&&(yetkili()||(can('vaka')&&b.kurumId===USER.kurumId)||(can('basvuru')&&b.durum==='bilgi'&&b.olusturanUid===USER.uid));
 const B = ()=>Object.values(S.basvurular).filter(gorunur);
 const sayi = v=>v===''||v==null?null:Math.max(0,Number(v)||0);
@@ -324,7 +324,15 @@ function tutarOzet(b){
   const p=[`İhtiyaç ${para(b.ihtiyacTutar)}`];if(b.kisiKatki)p.push(`kişi katkısı ${para(b.kisiKatki)}`);if(b.aileKatki)p.push(`aile katkısı ${para(b.aileKatki)}`);if(b.digerKatki)p.push(`diğer katkı ${para(b.digerKatki)}${b.digerKatkiAcik?' ('+esc(b.digerKatkiAcik)+')':''}`);
   return p.join(' − ')+` = <b>net ${para(b.talepTutar)}</b>`;
 }
-const oyVerenler = ()=>Object.values(S.kullanicilar).filter(u=>u.aktif&&rolYetkileri(u).includes('oy'));
+const oyVerenler = ()=>Object.values(S.kullanicilar).filter(u=>u.aktif&&u.kurumId&&rolYetkileri(u).includes('oy'));
+// Her kurumun bir başvuruda tek oyu var; kurumun oy yetkili kişilerinden herhangi biri kullanır/değiştirir.
+const oyKurumlariListesi = ()=>[...new Set(oyVerenler().map(u=>u.kurumId))].filter(k=>S.ayarlar.kurumlar.some(x=>x.id===k));
+function kurumOylari(b){ // {oyVerenKurum: oy} — eski (kişi bazlı) kayıtları da kuruma çevirir, kurum başına en son oy geçerli
+  const M={};Object.entries(b.oylar||{}).forEach(([anahtar,o])=>{
+    const kk=o.kurum||(S.ayarlar.kurumlar.some(k=>k.id===anahtar)?anahtar:S.kullanicilar[anahtar]?.kurumId)||anahtar;
+    if(!M[kk]||(o.t||'')>(M[kk].t||''))M[kk]={...o,kurum:kk};
+  });return M;
+}
 const rozetRenk = (m,c)=>`<span class="rozet" style="--c:${c}">${m}</span>`;
 function secim(k,opts,ilk,ek=''){const v=T(k);return `<select data-t="${k}" ${ek}>${ilk!==null?`<option value="">${ilk}</option>`:''}${opts.map(([a,b])=>`<option value="${esc(a)}" ${a===v?'selected':''}>${esc(b)}</option>`).join('')}</select>`}
 function toast(m,tip=''){const t=$('#toast');t.textContent=m;t.className=tip;clearTimeout(toast.z);toast.z=setTimeout(()=>t.className='gizli',3200)}
@@ -338,7 +346,7 @@ document.addEventListener('change',taslakYaz,true);
 /* =====================================================================
    VERİ KATMANI (demo: localStorage · gerçek: Firestore gerçek zamanlı)
    ===================================================================== */
-const LS='hbsk_demo_v7';
+const LS='hbsk_demo_v8';
 let fdb=null, fauth=null, dinleniyor=false;
 
 function demoYukle(){
@@ -400,8 +408,8 @@ const Store = {
   },
   async oyVer(id,oy){
     const uygula=b=>{
-      const eski=(b.oylar||{})[USER.uid], yeni={...b,oylar:{...(b.oylar||{}),[USER.uid]:oy}}, r=oySonucu(yeni);
-      const patch={guncelleme:simdi()}, olaylar=[olay(USER.ad,(eski?`Oyunu değiştirdi: ${kurumAd(eski.kurumId)} → ${kurumAd(oy.kurumId)}`:`Oy verdi: ${kurumAd(oy.kurumId)}`)+(oy.not?' · '+oy.not:''))];
+      const K=USER.kurumId, eski=kurumOylari(b)[K], yeni={...b,oylar:{...(b.oylar||{}),[K]:oy}}, r=oySonucu(yeni);
+      const patch={guncelleme:simdi()}, olaylar=[olay(USER.ad,(eski?`${kurumAd(K)} oyunu değiştirdi: ${kurumAd(eski.kurumId)} → ${kurumAd(oy.kurumId)}`:`${kurumAd(K)} adına oy: ${kurumAd(oy.kurumId)}`)+(oy.not?' · '+oy.not:''))];
       if(r.tip==='karar'){
         Object.assign(patch,{durum:'onay',kurumId:r.kurumId,kararVeren:'Oylama',kararTarihi:simdi(),takipTarihi:gunSonra(7),atamaYontemi:r.cogunluk?'en çok oy':'oy çokluğu'});
         olaylar.push(olay('Sistem',`Oylama tamamlandı (${r.say[r.kurumId]}/${r.toplam} oy) → ${kurumAd(r.kurumId)} kurumuna atandı`));
@@ -410,14 +418,14 @@ const Store = {
     };
     if(MOD==='demo'){
       const b=S.basvurular[id];if(b.durum!=='yeni')throw new Error('Bu başvurunun oylaması kapanmış');
-      const {patch,olaylar,r}=uygula(b);b.oylar={...(b.oylar||{}),[USER.uid]:oy};Object.assign(b,patch);b.gecmis=[...(b.gecmis||[]),...olaylar];
+      const {patch,olaylar,r}=uygula(b);b.oylar={...(b.oylar||{}),[USER.kurumId]:oy};Object.assign(b,patch);b.gecmis=[...(b.gecmis||[]),...olaylar];
       demoKaydet();canliYenile();return r;
     }
     const ref=fdb.collection('basvurular').doc(id);
     return fdb.runTransaction(async tx=>{
       const d=await tx.get(ref),b=d.data();if(b.durum!=='yeni')throw new Error('Bu başvurunun oylaması kapanmış');
       const {patch,olaylar,r}=uygula(b);
-      tx.update(ref,{['oylar.'+USER.uid]:oy,...patch,gecmis:firebase.firestore.FieldValue.arrayUnion(...olaylar)});return r;
+      tx.update(ref,{['oylar.'+USER.kurumId]:oy,...patch,gecmis:firebase.firestore.FieldValue.arrayUnion(...olaylar)});return r;
     });
   },
   async dosyaEkle(id,metas,metin){
@@ -656,7 +664,7 @@ function yeniBasvuru(){
   <div class="kart"><h3>2 · Talep</h3>
     <label>Yardım kategorisi * <span class="kucuk-yazi">(birden fazla seçilebilir)</span></label>
     <div class="chipler iki">${S.ayarlar.kategoriler.map(k=>`<label class="chip"><input type="checkbox" name="ybKat" value="${esc(k)}" onchange="ybUygun()">${esc(k)}</label>`).join('')}</div>
-    <label>Bu başvuru hangi kurumun yetki alanında? * <span class="kucuk-yazi">${can('oy')?'(seçiminiz ilk oy olarak sayılır)':'(öneri olarak kaydedilir)'}</span></label>
+    <label>Bu başvuru hangi kurumun yetki alanında? * <span class="kucuk-yazi">${can('oy')&&USER.kurumId?'(seçiminiz kurumunuzun oyu olarak sayılır)':'(öneri olarak kaydedilir)'}</span></label>
     <div class="kurumlar">${S.ayarlar.kurumlar.map(k=>`<label class="kurum-sec"><input type="radio" name="ybKurum" value="${k.id}"><span><b>${esc(k.ad)}</b> <span class="kucuk-yazi">${esc(k.alan||'')}</span></span><small class="gizli" id="ybUy_${k.id}">Kategoriye uygun</small></label>`).join('')}</div>
     <label>Talebin açıklaması *</label>
     <textarea id="ybAcik" rows="4" placeholder="İhtiyacın ne olduğu, sağlık durumu, doktor/hastane bilgisi, aciliyet nedeni…"></textarea>
@@ -734,7 +742,7 @@ async function basvuruKaydet(){
   if(!acik)return toast('Talebin açıklamasını yazın','hata');
   const oyKurum=$('input[name=ybKurum]:checked')?.value;
   if(!oyKurum)return toast('Başvurunun hangi kurumun yetki alanında olduğunu seçin','hata');
-  const n=S.ayarlar.secmenSayisi||5;
+  const n=oyKurumlariListesi().length||S.ayarlar.secmenSayisi||4;
   const ihtiyac=sayi($('#ybIhtiyac').value),kisiK=sayi($('#ybKisiK').value),aileK=sayi($('#ybAileK').value),digerK=sayi($('#ybDigerK').value),digerAcik=$('#ybDigerAcik').value.trim();
   if(ihtiyac==null&&(kisiK||aileK||digerK))return toast('Katkı girdiyseniz ihtiyaç tutarını da girin','hata');
   if(digerK&&!digerAcik)return toast('Diğer katkının açıklamasını yazın','hata');
@@ -749,7 +757,7 @@ async function basvuruKaydet(){
     const id=await Store.ekle('basvurular',{
       no,kisiId,kisiAd:kisi.ad,kisiTel:kisi.telefon,kategoriler:kat,aciklama:acik,
       oncelik:$('#ybOnc').value,ihtiyacTutar:ihtiyac,kisiKatki:kisiK,aileKatki:aileK,digerKatki:digerK,digerKatkiAcik:digerK?digerAcik:'',talepTutar:netHesap(ihtiyac,kisiK,aileK,digerK),yardimTipi:$('#ybTip').value,basvuranTip:yapan,basvuranAcik:yapan==='Kendisi'?'':yapanAcik,dosyalar:[],kanal:$('#ybKanal').value,
-      belgeler:$$('input[name=ybBelge]:checked').map(x=>x.value),oneriKurum:oyKurum,oylar:can('oy')?{[USER.uid]:{kurumId:oyKurum,ad:USER.ad,rol:USER.rol,t:simdi(),not:''}}:{},secmenSayisi:n,gerekliOy:Math.floor(n/2)+1,icNot:$('#ybIcNot').value.trim(),
+      belgeler:$$('input[name=ybBelge]:checked').map(x=>x.value),oneriKurum:oyKurum,oylar:can('oy')&&USER.kurumId?{[USER.kurumId]:{kurumId:oyKurum,kurum:USER.kurumId,ad:USER.ad,uid:USER.uid,t:simdi(),not:''}}:{},oyBirimi:'kurum',secmenSayisi:n,gerekliOy:Math.floor(n/2)+1,icNot:$('#ybIcNot').value.trim(),
       durum:'yeni',kurumId:null,onayTutar:null,gerceklesenTutar:null,takipTarihi:null,
       olusturan:USER.ad,olusturanUid:USER.uid,olusturma:simdi(),guncelleme:simdi(),
       gecmis:[olay(USER.ad,`Başvuru oluşturuldu, oylamaya sunuldu · önerilen yetki alanı: ${kurumAd(oyKurum)}`)],notlar:[]
@@ -1152,8 +1160,8 @@ function vakaTakip(){
    KOORDİNATÖR ONAY
    ===================================================================== */
 function oySonucu(b){
-  const oy=Object.values(b.oylar||{}),say={};oy.forEach(o=>say[o.kurumId]=(say[o.kurumId]||0)+1);
-  const n=b.secmenSayisi||S.ayarlar.secmenSayisi||5,g=b.gerekliOy||Math.floor(n/2)+1,ort={say,n,g,toplam:oy.length};
+  const oy=Object.values(kurumOylari(b)),say={};oy.forEach(o=>say[o.kurumId]=(say[o.kurumId]||0)+1);
+  const n=b.oyBirimi==='kurum'?(b.secmenSayisi||4):(oyKurumlariListesi().length||b.secmenSayisi||4),g=b.oyBirimi==='kurum'?(b.gerekliOy||Math.floor(n/2)+1):Math.floor(n/2)+1,ort={say,n,g,toplam:oy.length};
   const kaz=Object.keys(say).find(k=>say[k]>=g);
   if(kaz)return {...ort,tip:'karar',kurumId:kaz};
   if(oy.length>=n){const m=Math.max(...Object.values(say)),en=Object.keys(say).filter(k=>say[k]===m);
@@ -1162,22 +1170,22 @@ function oySonucu(b){
 }
 function onayEkrani(){
   const L=B().filter(b=>b.durum==='yeni').sort((a,b)=>(oyBekliyor(b)-oyBekliyor(a))||(ONCELIK[a.oncelik]?.s??2)-(ONCELIK[b.oncelik]?.s??2)||a.olusturma.localeCompare(b.olusturma));
-  const n=S.ayarlar.secmenSayisi||5, bek=L.filter(oyBekliyor).length;
-  return `<div class="ust"><h2>Onay ekranı · yetki alanı oylaması</h2><span class="kucuk-yazi">${L.length} başvuru oylamada · ${bek} tanesinde oyunuz bekleniyor</span></div>
-  <p class="kucuk-yazi" style="margin-top:-6px">Her başvuru ${n} kişinin (kurum yetkilileri ve koordinatörler) oyuna sunulur; ${Math.floor(n/2)+1} oy alan kurum vakaya otomatik atanır. Oylar eşit kalırsa koordinatör karar verir. Oylama kapanana kadar oyunuzu değiştirebilirsiniz.</p>
+  const n=oyKurumlariListesi().length||S.ayarlar.secmenSayisi||4, bek=L.filter(oyBekliyor).length;
+  return `<div class="ust"><h2>Onay ekranı · yetki alanı oylaması</h2><span class="kucuk-yazi">${L.length} başvuru oylamada · ${bek} tanesinde kurumunuzun oyu bekleniyor</span></div>
+  <p class="kucuk-yazi" style="margin-top:-6px">Her başvuru ${n} kurumun oyuna sunulur ve her kurumun tek oyu vardır; kurumun oy yetkisi olan kişilerinden biri kurum adına oy verir. ${Math.floor(n/2)+1} oy alan kurum vakaya otomatik atanır. Oylar eşit kalırsa koordinatör karar verir. Oylama kapanana kadar kurum oyu değiştirilebilir.</p>
   ${L.length?L.map(onayKart).join(''):`<div class="kart">${bos('Oylamada bekleyen başvuru yok.')}</div>`}`;
 }
 function onayKart(b){
-  const id=b.id,k=S.kisiler[b.kisiId]||{},r=oySonucu(b),benim=(b.oylar||{})[USER.uid],sec=T(`oy_${id}`,benim?.kurumId||'');
+  const id=b.id,k=S.kisiler[b.kisiId]||{},r=oySonucu(b),KO=kurumOylari(b);
   const on=B().filter(x=>x.kisiId===b.kisiId&&x.id!==id);
-  const oyListe=Object.values(b.oylar||{}).sort((a,c)=>a.t.localeCompare(c.t));
-  const bekleyen=(yetkili()||yonetici())?oyVerenler().filter(u=>!(b.oylar||{})[u.id]).map(u=>esc(u.ad)):[];
+  const oyListe=Object.values(KO).sort((a,c)=>(a.t||'').localeCompare(c.t||''));
+  const bekleyen=oyKurumlariListesi().filter(kk=>!KO[kk]).map(kk=>esc(kurumAd(kk)));
   return `<div class="kart onay-kart" style="--c:${(ONCELIK[b.oncelik]||ONCELIK.normal).renk}">
     <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between">
       <div><span class="no">${esc(b.no)} · ${tarihSaat(b.olusturma)} · açan: ${esc(b.olusturan)}</span><h3 style="margin:4px 0 2px;font-size:20px">${esc(b.kisiAd)}</h3>
         <span class="kucuk-yazi">${esc(k.telefon||b.kisiTel)}${k.semt?' · '+esc(k.semt):''}${k.hane?' · '+esc(k.hane)+' kişilik hane':''}${k.dogumYili?' · d. '+esc(k.dogumYili):''}</span>
         ${b.basvuranTip&&b.basvuranTip!=='Kendisi'?`<br><span class="kucuk-yazi">Başvuran: ${esc(b.basvuranTip)}${b.basvuranAcik?' · '+esc(b.basvuranAcik):''}</span>`:''}</div>
-      <div>${oncRozet(b.oncelik)} ${oyBekliyor(b)?rozetRenk('Oyunuz bekleniyor','#c0283f'):''}</div>
+      <div>${oncRozet(b.oncelik)} ${oyBekliyor(b)?rozetRenk('Kurumunuzun oyu bekleniyor','#c0283f'):''}</div>
     </div>
     <p style="margin:10px 0 6px"><b>${esc((b.kategoriler||[]).join(', '))}</b> · ${esc(b.kanal||'')}</p>${b.talepTutar!=null||b.ihtiyacTutar!=null?`<p style="margin:0 0 6px">${tutarOzet(b)}</p>`:''}
     <div class="metin">${esc(b.aciklama)}</div>
@@ -1186,32 +1194,33 @@ function onayKart(b){
     ${on.length?`<div class="uyari">Bu kişinin <b>${on.length}</b> önceki başvurusu var: ${on.slice(0,4).map(x=>`<button class="link" style="padding:0" onclick="modalAc('basvuru','${x.id}')">${esc(x.no)}</button> (${DURUM[x.durum]?.ad||x.durum})`).join(', ')}</div>`:''}
     <button class="link" onclick="modalAc('basvuru','${id}')">Tüm ayrıntılar, notlar ve geçmiş →</button>
     <div class="panel">
-      <b>Oy durumu</b> <span class="kucuk-yazi">${r.toplam}/${r.n} oy kullanıldı · atama için ${r.g} oy gerekli</span>
+      <b>Oy durumu</b> <span class="kucuk-yazi">${r.toplam}/${r.n} kurum oy kullandı · atama için ${r.g} oy gerekli</span>
       ${S.ayarlar.kurumlar.map(ku=>{const v=r.say[ku.id]||0;return `<div class="cs"><span><b>${esc(ku.ad)}</b><br><span class="kucuk-yazi">${esc(ku.alan||'')}</span></span><div class="cb"><div style="width:${Math.min(100,v/r.g*100)}%"></div></div><span class="cd">${v} / ${r.g}</span></div>`}).join('')}
-      <p class="kucuk-yazi" style="margin:6px 0 0">${oyListe.map(o=>`${esc(o.ad)}: <b style="color:var(--ink)">${esc(kurumAd(o.kurumId))}</b>${o.not?' ('+esc(o.not)+')':''}`).join(' · ')}</p>
-      ${bekleyen.length?`<p class="kucuk-yazi" style="margin:4px 0 0">Oyu beklenenler: ${bekleyen.join(', ')}</p>`:''}
+      <p class="kucuk-yazi" style="margin:6px 0 0">${oyListe.map(o=>`${esc(kurumAd(o.kurum))} → <b style="color:var(--ink)">${esc(kurumAd(o.kurumId))}</b> <span>(${esc(o.ad)})</span>${o.not?' · '+esc(o.not):''}`).join('<br>')}</p>
+      ${bekleyen.length?`<p class="kucuk-yazi" style="margin:4px 0 0">Oyu beklenen kurumlar: ${bekleyen.join(', ')}</p>`:''}
       ${r.tip==='esitlik'?`<div class="uyari"><b>Oylar eşit:</b> ${r.adaylar.map(a=>esc(kurumAd(a))).join(' ve ')}. ${yetkili()?'Atamayı koordinatör olarak siz yapın:<div class="aksiyon" style="justify-content:flex-start">'+r.adaylar.map(a=>`<button class="btn kucuk" onclick="esitlikCoz('${id}','${a}')">${esc(kurumAd(a))} kurumuna ata</button>`).join('')+'</div>':'Koordinatörün karar vermesi bekleniyor. Oyunuzu değiştirerek de eşitliği bozabilirsiniz.'}</div>`:''}
     </div>
-    ${can('oy')?oyPaneli(b):''}
+    ${can('oy')&&USER.kurumId?oyPaneli(b):can('oy')?'<p class="kucuk-yazi">Oy verebilmek için kullanıcı kaydınızda bir kurum seçili olmalı.</p>':''}
     ${yetkili()?`<details class="panel"><summary><b>Koordinatör işlemleri</b> <span class="kucuk-yazi">ek bilgi iste veya reddet</span></summary>
       <label>Not (zorunlu)</label><textarea rows="2" data-t="on_${id}_not">${esc(T(`on_${id}_not`))}</textarea>
       <div class="aksiyon"><button class="btn tehlike kucuk" onclick="karar('${id}','red')">Reddet</button><button class="btn mor kucuk" onclick="karar('${id}','bilgi')">Ek bilgi iste</button></div></details>`:''}
   </div>`;
 }
 function oyPaneli(b){
-  const id=b.id,benim=(b.oylar||{})[USER.uid],sec=T(`oy_${id}`,benim?.kurumId||'');
+  const id=b.id,benim=kurumOylari(b)[USER.kurumId],sec=T(`oy_${id}`,benim?.kurumId||'');
   return `    <div class="panel">
-      <b>${benim?`Oyunuz: ${esc(kurumAd(benim.kurumId))}`:'Oyunuz'}</b> ${benim?'<span class="kucuk-yazi">· oylama kapanana kadar değiştirebilirsiniz</span>':''}
+      <b>${esc(kurumAd(USER.kurumId))} adına oy${benim?`: ${esc(kurumAd(benim.kurumId))}`:''}</b> ${benim?`<span class="kucuk-yazi">· ${esc(benim.ad)} verdi · oylama kapanana kadar değiştirilebilir</span>`:''}
       <div class="kurumlar" style="margin-top:8px">${S.ayarlar.kurumlar.map(ku=>`<label class="kurum-sec"><input type="radio" name="oy_${id}" data-t="oy_${id}" value="${ku.id}" ${sec===ku.id?'checked':''}><span><b>${esc(ku.ad)}</b> <span class="kucuk-yazi">${esc(ku.alan||'')}</span></span>${(ku.kategoriler||[]).some(c=>(b.kategoriler||[]).includes(c))?'<small>Kategoriye uygun</small>':''}</label>`).join('')}</div>
       <label>Gerekçe / not (opsiyonel)</label><input data-t="oyn_${id}" value="${esc(T('oyn_'+id,benim?.not||''))}">
-      <div class="aksiyon"><button class="btn" onclick="oyVer('${id}')">${benim?'Oyumu güncelle':'Oy ver'}</button></div>
+      <div class="aksiyon"><button class="btn" onclick="oyVer('${id}')">${benim?'Kurum oyunu güncelle':'Kurum adına oy ver'}</button></div>
     </div>`;
 }
 async function oyVer(id){
-  const b=S.basvurular[id],k=T(`oy_${id}`,(b.oylar||{})[USER.uid]?.kurumId||'');
+  const b=S.basvurular[id],k=T(`oy_${id}`,kurumOylari(b)[USER.kurumId]?.kurumId||'');
+  if(!USER.kurumId)return toast('Oy vermek için kullanıcı kaydınızda bir kurum seçili olmalı','hata');
   if(!k)return toast('Bir kurum seçin','hata');
   try{
-    const r=await Store.oyVer(id,{kurumId:k,ad:USER.ad,rol:USER.rol,t:simdi(),not:T('oyn_'+id).trim()});
+    const r=await Store.oyVer(id,{kurumId:k,kurum:USER.kurumId,ad:USER.ad,uid:USER.uid,t:simdi(),not:T('oyn_'+id).trim()});
     delete TASLAK['oy_'+id];delete TASLAK['oyn_'+id];
     toast(r.tip==='karar'?`Çoğunluk sağlandı: ${b.no} → ${kurumAd(r.kurumId)}`:r.tip==='esitlik'?'Oylar eşit, koordinatör kararı bekleniyor':'Oyunuz kaydedildi');
   }catch(e){toast(e.message,'hata')}
@@ -1335,7 +1344,7 @@ function kullaniciDetay(id){
   </div>
   <label style="margin-top:16px">Yetkiler</label>
   ${yetkiKutulari(rolYetkileri(u))}
-  <p class="kucuk-yazi">Hiçbir yetki seçilmezse kullanıcı yalnızca izler. Herkes tüm başvuruları ve raporları görebilir. Vaka yürütme ve ödeme girişi, kullanıcının bağlı olduğu kurum için geçerlidir.</p>
+  <p class="kucuk-yazi">Hiçbir yetki seçilmezse kullanıcı yalnızca izler. Herkes tüm başvuruları ve raporları görebilir. Oy verme, vaka yürütme ve ödeme girişi kullanıcının bağlı olduğu kurum adına yapılır. Bir kurumun birden fazla oy yetkilisi olabilir ama kurum her başvuruda tek oy kullanır.</p>
   <div class="aksiyon">
     ${yeni?'<button class="btn" onclick="kullaniciOlustur()">Kullanıcıyı oluştur</button>':`
       ${u.id!==USER.uid?`<button class="btn ikincil kucuk" onclick="kullaniciAktif('${id}',${!u.aktif})">${u.aktif?'Pasifleştir':'Aktifleştir'}</button>
@@ -1363,7 +1372,7 @@ async function kullaniciOlustur(){
   if(!/^[a-z0-9._-]{3,30}$/.test(ka))return toast('Kullanıcı adı 3–30 karakter olmalı: Türkçe karaktersiz harf, rakam, nokta veya tire','hata');
   if(!/^\S+@\S+\.\S+$/.test(ep))return toast('Geçerli bir e-posta girin','hata');
   if(sifre.length<8)return toast('Geçici şifre en az 8 karakter olmalı','hata');
-  if(!kurumId&&(yetkiler.includes('vaka')||yetkiler.includes('odeme')))return toast('Vaka yürütme ve ödeme girişi için bir kurum seçin','hata');
+  if(!kurumId&&['vaka','odeme','oy'].some(x=>yetkiler.includes(x)))return toast('Oy verme, vaka yürütme ve ödeme girişi için bir kurum seçin','hata');
   if(Object.values(S.kullanicilar).some(u=>u.kullaniciAdi===ka))return toast('Bu kullanıcı adı alınmış','hata');
   const kayit={ad,kullaniciAdi:ka,eposta:ep,yetkiler,rol:'ozel',kurumId,aktif:true,sifreDegistirmeli:true,olusturma:simdi(),olusturan:USER.ad};
   try{
@@ -1380,12 +1389,12 @@ async function kullaniciOlustur(){
     await secmenGuncelle();TASLAK['ep_'+id]=sifre;toast('Kullanıcı oluşturuldu');modalAc('kullanici',id);
   }catch(e){toast(e.code==='auth/email-already-in-use'?'Bu e-posta ile zaten bir hesap var':'Hata: '+e.message,'hata')}
 }
-async function secmenGuncelle(){const n=oyVerenler().length;if(n&&n!==S.ayarlar.secmenSayisi)await Store.ayarKaydet({secmenSayisi:n})}
+async function secmenGuncelle(){const n=oyKurumlariListesi().length;if(n&&n!==S.ayarlar.secmenSayisi)await Store.ayarKaydet({secmenSayisi:n})}
 async function kullaniciGuncelle(id){
   const ad=$('#ku_ad').value.trim(),yetkiler=yetkiOku(),kurumId=$('#ku_kurum').value||null;
   if(!ad)return toast('Ad zorunlu','hata');
   if(id===USER.uid&&!yetkiler.includes('yonetim'))return toast('Kendi yönetim yetkinizi kaldıramazsınız','hata');
-  if(!kurumId&&(yetkiler.includes('vaka')||yetkiler.includes('odeme')))return toast('Vaka yürütme ve ödeme girişi için bir kurum seçin','hata');
+  if(!kurumId&&['vaka','odeme','oy'].some(x=>yetkiler.includes(x)))return toast('Oy verme, vaka yürütme ve ödeme girişi için bir kurum seçin','hata');
   await Store.ayarla('kullanicilar',id,{ad,yetkiler,rol:'ozel',kurumId});if(id===USER.uid){USER.yetkiler=yetkiler;USER.kurumId=kurumId;navCiz()}await secmenGuncelle();toast('Kaydedildi');modalCiz();
 }
 async function kullaniciAktif(id,aktif){await Store.ayarla('kullanicilar',id,{aktif});await secmenGuncelle();toast(aktif?'Kullanıcı aktifleştirildi':'Kullanıcı pasifleştirildi, artık giriş yapamaz');modalCiz()}
@@ -1419,7 +1428,7 @@ function ayarlar(){
     ${y?`<div style="display:flex;gap:10px;margin-top:12px"><input id="ay_yeniKat" placeholder="Yeni kategori adı" onkeydown="if(event.key==='Enter')kategoriEkle()"><button class="btn" onclick="kategoriEkle()">Ekle</button></div>`:''}
   </div>
   <div class="kart"><h3>Sistem</h3>
-    <p>Oylamaya katılan aktif kullanıcı: <b>${S.ayarlar.secmenSayisi||5}</b> · atama için gereken oy: <b>${Math.floor((S.ayarlar.secmenSayisi||5)/2)+1}</b> <span class="kucuk-yazi">(kullanıcı eklenip pasifleştirildikçe otomatik güncellenir; açık oylamalar açıldıkları andaki sayıyla devam eder)</span></p>
+    <p>Oylamaya katılan kurum: <b>${oyKurumlariListesi().length}</b> (${oyKurumlariListesi().map(k=>esc(kurumAd(k))).join(', ')||'—'}) · atama için gereken oy: <b>${Math.floor(oyKurumlariListesi().length/2)+1}</b> <span class="kucuk-yazi">(oy yetkisi olan aktif kullanıcısı bulunan kurumlar sayılır; her kurumun bir başvuruda tek oyu vardır)</span></p>
     <p>Çalışma modu: <b>${MOD==='demo'?'Demo (veriler yalnızca bu tarayıcıda)':'Firebase (ortak, gerçek zamanlı)'}</b></p>
     ${MOD==='demo'?`<p class="kucuk-yazi">Ortak kullanıma geçmek için Firebase projesi açılıp config dosyanın başındaki <code>FIREBASE_CONFIG</code> satırına yapıştırılacak, <code>firestore.rules</code> kuralları yayınlanacak ve ilk koordinatör hesabı bir kez konsoldan açılacak (adımlar o dosyanın başında). Diğer tüm kullanıcılar Kullanıcılar ekranından açılır.</p>
     ${y?'<div class="aksiyon" style="justify-content:flex-start"><button class="btn ikincil kucuk" onclick="demoSifirla()">Demo verilerini sıfırla</button></div>':''}`:''}
@@ -1455,7 +1464,7 @@ function tohumla(){
     [3,['Tahlil ve görüntüleme'],'MR çekimi için özel hastane farkı. Proforma teslim alındı.','normal',7500,'yeni',null,1,{},'u_ka','u_ka:k1 u_k1:k1'],
     [4,['Diş tedavisi'],'Protez yenilenmesi gerekiyor, mevcut protez kırık.','normal',12000,'bilgi',null,6,{koordNot:'Diş hekiminden yazılı fiyat teklifi istensin.'},'u_kb','u_kb:k1'],
     [5,['Gıda yardımı'],'Aylık gıda paketi talebi.','normal',null,'red',null,30,{koordNot:'Mevcut aylık gıda programına zaten kayıtlı.'},'u_kc','u_kc:k3'],
-    [1,['Tedavi / ameliyat masrafı','Kira / barınma'],'Babasının ameliyatı sonrası hem hastane farkı hem de evden çıkarılma riskine karşı 2 aylık kira desteği isteniyor.','acil',25000,'yeni',null,0.6,{},'u_ka','u_ka:k1 u_kb:k2 u_kc:k2 u_k1:k1 u_k2:k3'],
+    [1,['Tedavi / ameliyat masrafı','Kira / barınma'],'Babasının ameliyatı sonrası hem hastane farkı hem de evden çıkarılma riskine karşı 2 aylık kira desteği isteniyor.','acil',25000,'yeni',null,0.6,{},'u_ka','u_ka:k1 u_kb:k2 u_kc:k2 u_k1:k1'],
     [5,['Acil nakdi yardım'],'Eşinin vefatı sonrası geçim sıkıntısı; acil nakdi yardım talebi.','yuksek',10000,'onay','k3',15,{},'u_kc','u_kc:k3 u_kb:k3 u_k2:k3'],
     [3,['Gıda yardımı','Eğitim desteği'],'Dört kişilik aile; aylık gıda ve okul masrafları için destek isteniyor.','normal',null,'yeni',null,0.1,{},'u_kc','u_kc:k3']
   ];
@@ -1463,7 +1472,7 @@ function tohumla(){
     const kisiK=tutar?Math.round(tutar*0.1/100)*100:null,aileK=tutar&&i%2?Math.round(tutar*0.2/100)*100:null,ihtiyac=tutar?tutar+kisiK+(aileK||0):null;
     const yz=S.kullanicilar[kr].ad,id=uid()+i,k=S.kisiler[kisiler[ki]],o=once(g),no=`HBSK-${new Date().getFullYear()}-${String(i+1).padStart(4,'0')}`;
     const oylar={},parca=oyStr.split(' '),gec=[{t:o,kim:yz,olay:`Başvuru oluşturuldu, oylamaya sunuldu · önerilen yetki alanı: ${kurumAd(parca[0].split(':')[1])}`}];
-    parca.forEach((p,j)=>{const [u,kk]=p.split(':'),t=new Date(new Date(o).getTime()+j*3600e3).toISOString(),ku=S.kullanicilar[u];oylar[u]={kurumId:kk,ad:ku.ad,rol:ku.rol,t,not:''};if(j)gec.push({t,kim:ku.ad,olay:'Oy verdi: '+kurumAd(kk)})});
+    parca.forEach((p,j)=>{const [u,kk]=p.split(':'),t=new Date(new Date(o).getTime()+j*3600e3).toISOString(),ku=S.kullanicilar[u],vk=ku.kurumId||'hb';oylar[vk]={kurumId:kk,kurum:vk,ad:ku.ad,uid:u,t,not:''};if(j)gec.push({t,kim:ku.ad,olay:'Oy verdi: '+kurumAd(kk)})});
     const kt=new Date(new Date(o).getTime()+1.5*864e5).toISOString(), kararli=kurumId||['red','bilgi'].includes(durum);
     if(kurumId)gec.push({t:kt,kim:'Sistem',olay:`Oylama tamamlandı (${parca.length}/${parca.length} oy) → ${kurumAd(kurumId)} kurumuna atandı`});
     if(durum==='bilgi')gec.push({t:kt,kim:'Hahambaşılık Yetkilisi 1',olay:'Ek bilgi istendi · '+ek.koordNot});
@@ -1473,8 +1482,8 @@ function tohumla(){
     if(durum==='tamam')gec.push({t:once(g-40),kim:kk,olay:'Yardım sona erdirildi · '+ek.sonlanmaNedeni});
     const notlar=durum==='takip'?[{t:once(3),kim:kk,metin:'Ev sahibiyle görüşüldü, kira ödemesi bu hafta sonuna kadar yapılacak.'}]:[];
     S.basvurular[id]={id,no,kisiId:k.id,kisiAd:k.ad,kisiTel:k.telefon,kategoriler:kat,aciklama:acik,oncelik:onc,ihtiyacTutar:ihtiyac,kisiKatki:kisiK,aileKatki:aileK,talepTutar:tutar,kanal:KANALLAR[i%KANALLAR.length],
-      belgeler:i%2?['Doktor raporu / reçete']:['Fatura / proforma','Kimlik fotokopisi'],oneriKurum:oylar[kr].kurumId,icNot:'',durum,kurumId,
-      oylar,secmenSayisi:5,gerekliOy:3,atamaYontemi:kurumId?'oy çokluğu':null,
+      belgeler:i%2?['Doktor raporu / reçete']:['Fatura / proforma','Kimlik fotokopisi'],oneriKurum:parca[0].split(':')[1],icNot:'',durum,kurumId,
+      oylar,oyBirimi:'kurum',secmenSayisi:4,gerekliOy:3,atamaYontemi:kurumId?'oy çokluğu':null,
       onayTutar:null,gerceklesenTutar:null,takipTarihi:['onay','takip','bilgi'].includes(durum)?gunSonra(durum==='onay'&&g>8?-2:4):null,
       olusturan:yz,olusturanUid:kr,olusturma:o,guncelleme:o,kararVeren:kurumId?'Oylama':kararli?'Hahambaşılık Yetkilisi 1':null,kararTarihi:kararli?kt:null,
       gecmis:gec,notlar,...ek};
