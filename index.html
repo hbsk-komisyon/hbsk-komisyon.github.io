@@ -800,7 +800,7 @@ function basvuruTablo(L=basvuruFiltre()){
     return `<div class="satir-kart" style="--c:${(DURUM[b.durum]||{}).renk||'var(--cizgi)'}" onclick="modalAc('basvuru','${b.id}')">
       <div class="sk-ust"><span class="no">${esc(b.no)}</span>${rozet(b.durum)}</div>
       <div class="sk-ad">${esc(b.kisiAd)}</div>
-      <div class="alanlar">${al('Başvuru tarihi',tarih(b.olusturma))}${al('Öncelik',oncRozet(b.oncelik))}${al('Kategori',esc((b.kategoriler||[]).join(', ')))}${al('Kurum',kur)}${al('Net ihtiyaç',b.talepTutar!=null?para(b.talepTutar):'')}${al('Takip tarihi',b.takipTarihi&&AKTIF.includes(b.durum)?`<span class="${gecikti(b)?'gec':''}">${tarih(b.takipTarihi)}${gecikti(b)?' · gecikti':''}</span>`:'')}</div>
+      <div class="alanlar">${al('Başvuru tarihi',tarih(b.olusturma))}${al('Öncelik',oncRozet(b.oncelik))}${al('Kategori',esc((b.kategoriler||[]).join(', ')))}${al('Kurum',kur)}${al('Net ihtiyaç',b.talepTutar!=null?para(b.talepTutar):'')}${al(b.durum==='takip'&&b.yardimTipi==='aylik'?'Sonraki ödeme':'Hatırlatma',b.takipTarihi&&AKTIF.includes(b.durum)?`<span class="${gecikti(b)?'gec':''}">${tarih(b.takipTarihi)}${gecikti(b)?' · gecikti':''}</span>`:'')}</div>
     </div>`}).join('')}</div>`;
 }
 function filtreSifirla(){['bl_ara','bl_durum','bl_kat','bl_kurum','bl_onc','bl_ay'].forEach(k=>delete TASLAK[k])}
@@ -834,7 +834,7 @@ function basvuruDetay(id){
       <div class="aksiyon"><button class="btn mor kucuk" onclick="tekrarOnaya('${id}')">Bilgi tamamlandı · tekrar onaya gönder</button></div></div>`;
   if((b.durum==='onay'&&ilgili(b))||(b.durum==='takip'&&(ilgili(b)||odemeYetki(b)))) aks = vakaIslemleri(b);
   if(AKTIF.includes(b.durum)&&b.durum!=='yeni'&&ilgili(b)) aks += `<div class="panel"><div class="izgara">
-      <div><label>Sonraki takip tarihi</label><input type="date" data-t="tt_${id}" value="${esc(T('tt_'+id,b.takipTarihi||''))}"></div>
+      <div><label>${takipEtiket(b)[0]}</label><input type="date" data-t="tt_${id}" value="${esc(T('tt_'+id,b.takipTarihi||''))}"><small class="kucuk-yazi" style="display:block;margin-top:4px">${takipEtiket(b)[1]}</small></div>
       ${yetkili()&&b.durum!=='bilgi'?`<div><label>Kurumu değiştir</label>${secim('yk_'+id,S.ayarlar.kurumlar.map(k=>[k.id,k.ad]),'—')}</div>`:''}
     </div><div class="aksiyon"><button class="btn ikincil kucuk" onclick="takipGuncelle('${id}')">Güncelle</button></div></div>`;
   if(b.durum==='tamam') aks = `<div class="panel pembe"><b>Yardım sona erdi</b> · ${tarih(b.kapanisTarihi||b.guncelleme)}<br>Neden: <b>${esc(b.sonlanmaNedeni||'belirtilmemiş')}</b>${b.sonucNot?' · '+esc(b.sonucNot):''}
@@ -852,7 +852,7 @@ function basvuruDetay(id){
     ${b.degerlendirmeTarihi&&b.durum==='takip'?bil('Değerlendirme',`<span class="${degerlendirmeGeldi(b)?'gec':''}" style="display:inline;color:inherit">${tarih(b.degerlendirmeTarihi)}</span>`):''}
     ${b.baslangicTarihi?bil('Başlangıç',tarih(b.baslangicTarihi)):''}
     ${(b.odemeler||[]).length?bil('Toplam ödenen',`<b>${para(toplamOdenen(b))}</b> · ${b.odemeler.length} ödeme`):b.gerceklesenTutar!=null?bil('Toplam ödenen',para(b.gerceklesenTutar)):''}
-    ${bil('Takip tarihi',b.takipTarihi?`<span class="${gecikti(b)?'gec':''}" style="display:inline;color:inherit">${tarih(b.takipTarihi)}${gecikti(b)?' · gecikti':''}</span>`:'—')}
+    ${bil(AKTIF.includes(b.durum)&&b.durum!=='yeni'?takipEtiket(b)[0]:'Hatırlatma tarihi',b.takipTarihi?`<span class="${gecikti(b)?'gec':''}" style="display:inline;color:inherit">${tarih(b.takipTarihi)}${gecikti(b)?' · gecikti':''}</span>`:'—')}
     ${bil('Başvuruyu yapan',esc(b.basvuranTip||'Kendisi')+(b.basvuranAcik?' · '+esc(b.basvuranAcik):''))}
     ${bil('Kanal',esc(b.kanal||'—'))}
     ${bil('Kaydeden',esc(b.olusturan))}
@@ -901,6 +901,12 @@ function finansOku(id){
   if(L.some(f=>f.tutar==null||f.tutar<=0))throw new Error('Her kaynak için tutar girin');
   if(new Set(L.map(f=>f.kaynak)).size!==L.length)throw new Error('Aynı kaynak iki kez yazılmış');
   return L;
+}
+function takipEtiket(b){ // takip tarihinin duruma göre adı ve açıklaması
+  if(b.durum==='onay')return ['Hatırlatma tarihi',`${esc(kurumAd(b.kurumId))} bu tarihe kadar yardımı başlatmalı veya dönüş yapmalı. Geçerse vaka gecikmiş görünür.`];
+  if(b.durum==='bilgi')return ['Hatırlatma tarihi','İstenen ek bilginin bu tarihe kadar tamamlanması beklenir.'];
+  if(b.durum==='takip'&&b.yardimTipi==='aylik')return ['Sonraki ödeme günü','Tüm kaynaklar o ayın ödemesini kaydedince kendiliğinden bir ay ileri gider.'];
+  return ['Hatırlatma tarihi','Yardımın verilip verilmediğini bu tarihte kontrol edin.'];
 }
 function vakaIslemleri(b){
   if(TASLAK['yst_'+b.id]===undefined)TASLAK['yst_'+b.id]=b.yardimTipi||'tek';
@@ -1142,7 +1148,7 @@ function vakaTakip(){
     <b>${esc(b.kisiAd)}</b>
     <p>${esc((b.kategoriler||[]).join(', '))}${b.kurumId?' · <b style="color:var(--ink)">'+esc(kurumAd(b.kurumId))+'</b>':''}</p>
     ${b.durum==='takip'?`<p>${esc(YARDIM_TIP[b.yardimTipi]||'')} · ${tutarAy(b)} · ödenen ${para(toplamOdenen(b))}</p>${finans(b).some(f=>f.kaynak!==b.kurumId)?`<p>Ödeyen: ${finansYaz(b)}</p>`:''}${b.degerlendirmeTarihi?`<p class="${degerlendirmeGeldi(b)?'gec':''}">Değerlendirme: ${tarih(b.degerlendirmeTarihi)}${degerlendirmeGeldi(b)?' · zamanı geldi':''}</p>`:''}`:''}
-    ${b.durum==='tamam'?'':`<p class="${gecikti(b)||odemeGunu(b)?'gec':''}">${b.durum==='takip'&&b.yardimTipi==='aylik'?'Sonraki ödeme':'Takip'}: ${b.takipTarihi?tarih(b.takipTarihi):'tarih yok'}${odemeGunu(b)?' · ödeme günü geldi':gecikti(b)?' · gecikti':''}</p>`}
+    ${b.durum==='tamam'?'':`<p class="${gecikti(b)||odemeGunu(b)?'gec':''}">${b.durum==='takip'&&b.yardimTipi==='aylik'?'Sonraki ödeme':'Hatırlatma'}: ${b.takipTarihi?tarih(b.takipTarihi):'tarih yok'}${odemeGunu(b)?' · ödeme günü geldi':gecikti(b)?' · gecikti':''}</p>`}
     ${b.durum==='tamam'?`<p>Sona erdi ${tarih(b.kapanisTarihi||b.guncelleme)} · <b style="color:var(--ink)">${esc(b.sonlanmaNedeni||'neden belirtilmemiş')}</b>${(b.odemeler||[]).length?' · ödenen '+para(toplamOdenen(b)):''}</p>`:''}
     ${son?`<p>“${esc(son.metin.slice(0,90))}${son.metin.length>90?'…':''}”</p>`:''}</div>`};
   return `<div class="ust"><h2>Vaka takip ekranı</h2></div>
