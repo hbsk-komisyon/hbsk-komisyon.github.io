@@ -1147,7 +1147,7 @@ function vakaTakip(){
     <div style="display:flex;justify-content:space-between;gap:8px"><span class="no">${esc(b.no)}</span>${oncRozet(b.oncelik)}</div>
     <b>${esc(b.kisiAd)}</b>
     <p>${esc((b.kategoriler||[]).join(', '))}${b.kurumId?' · <b style="color:var(--ink)">'+esc(kurumAd(b.kurumId))+'</b>':''}</p>
-    ${b.durum==='takip'?`<p>${esc(YARDIM_TIP[b.yardimTipi]||'')} · ${tutarAy(b)} · ödenen ${para(toplamOdenen(b))}</p>${finans(b).some(f=>f.kaynak!==b.kurumId)?`<p>Ödeyen: ${finansYaz(b)}</p>`:''}${b.degerlendirmeTarihi?`<p class="${degerlendirmeGeldi(b)?'gec':''}">Değerlendirme: ${tarih(b.degerlendirmeTarihi)}${degerlendirmeGeldi(b)?' · zamanı geldi':''}</p>`:''}`:''}
+    ${b.durum==='takip'?`<p>${esc(YARDIM_TIP[b.yardimTipi]||'')} · ${tutarAy(b)} · ödenen ${para(toplamOdenen(b))}</p>${finans(b).some(f=>f.kaynak!==b.kurumId)?`<p>Ödeyen: ${finans(b).map(f=>`<b style="color:var(--ink)">${esc(kaynakAd(f.kaynak))}${f.tutar!=null?' '+para(f.tutar):''}</b>`).join(' · ')}</p>`:''}${b.degerlendirmeTarihi?`<p class="${degerlendirmeGeldi(b)?'gec':''}">Değerlendirme: ${tarih(b.degerlendirmeTarihi)}${degerlendirmeGeldi(b)?' · zamanı geldi':''}</p>`:''}`:''}
     ${b.durum==='tamam'?'':`<p class="${gecikti(b)||odemeGunu(b)?'gec':''}">${b.durum==='takip'&&b.yardimTipi==='aylik'?'Sonraki ödeme':'Hatırlatma'}: ${b.takipTarihi?tarih(b.takipTarihi):'tarih yok'}${odemeGunu(b)?' · ödeme günü geldi':gecikti(b)?' · gecikti':''}</p>`}
     ${b.durum==='tamam'?`<p>Sona erdi ${tarih(b.kapanisTarihi||b.guncelleme)} · <b style="color:var(--ink)">${esc(b.sonlanmaNedeni||'neden belirtilmemiş')}</b>${(b.odemeler||[]).length?' · ödenen '+para(toplamOdenen(b)):''}</p>`:''}
     ${son?`<p>“${esc(son.metin.slice(0,90))}${son.metin.length>90?'…':''}”</p>`:''}</div>`};
