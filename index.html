@@ -224,7 +224,8 @@ const FIREBASE_CONFIG = {
   appId: "1:165382153193:web:89c2fa02a545564abfe178"
 };
 const MOD = FIREBASE_CONFIG ? 'firebase' : 'demo';
-const BELGE_YUKLEME = false; // false: Firebase Storage kurulmadan çalışır (dosya yükleme kapalı)
+const BELGE_YUKLEME = false;
+const BILDIRIM_URL = 'https://script.google.com/macros/s/AKfycbwPwQKav9Oe8topQljcQYkY19Us7hv8G8kn-glxtjyWxttH_tKcUV7Lb7K6Fh-Yzq-48A/exec'; // Google Apps Script bildirim adresi (boşsa e-posta gönderilmez) // false: Firebase Storage kurulmadan çalışır (dosya yükleme kapalı)
 
 const DURUM = {
   yeni:  {ad:'Onay bekliyor',        renk:'#c46a00'},
@@ -732,6 +733,10 @@ function mukerrerKontrol(){
   const k=t.length>=7&&Object.values(S.kisiler).find(x=>telNo(x.telefon)===t);
   el.innerHTML=k?`<div class="uyari">Bu telefonla kayıtlı bir kişi var: <b>${esc(k.ad)}</b>. <button class="link" onclick="kisiSec('${k.id}')">Bu kişiyi seç</button></div>`:'';
 }
+function bildirimGonder(id){ // yeni başvuruda tüm aktif kullanıcılara e-posta (Apps Script üzerinden)
+  if(MOD!=='firebase'||!BILDIRIM_URL||!fauth?.currentUser)return;
+  fauth.currentUser.getIdToken().then(token=>fetch(BILDIRIM_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token,basvuruId:id})})).catch(()=>{});
+}
 async function basvuruKaydet(){
   const kat=$$('input[name=ybKat]:checked').map(x=>x.value), acik=$('#ybAcik').value.trim();
   if(!YB.kisiId&&!YB.yeniKisi)return toast('Önce başvuru sahibini seçin veya ekleyin','hata');
@@ -764,6 +769,7 @@ async function basvuruKaydet(){
     });
     YB={kisiId:null,yeniKisi:false};
     ['yb_yapan','yb_yapanAcik'].forEach(k=>delete TASLAK[k]);
+    bildirimGonder(id);
     const hatalar=yuklenecek.length?await dosyalariYukle(id,yuklenecek):[];
     if(hatalar.length)toast(no+' kaydedildi, ancak bazı belgeler yüklenemedi: '+hatalar.join('; '),'hata');
     else toast(no+' kaydedildi ve oylamaya sunuldu'+(yuklenecek.length?` · ${yuklenecek.length} belge yüklendi`:''));
