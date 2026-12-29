@@ -668,8 +668,9 @@ function yeniBasvuru(){
   <div class="kart"><h3>2 · Talep</h3>
     <label>Yardım kategorisi * <span class="kucuk-yazi">(birden fazla seçilebilir)</span></label>
     <div class="chipler iki">${S.ayarlar.kategoriler.map(k=>`<label class="chip"><input type="checkbox" name="ybKat" value="${esc(k)}" onchange="ybUygun()">${esc(k)}</label>`).join('')}</div>
-    <label>Bu başvuru hangi kurumun yetki alanında? * <span class="kucuk-yazi">${can('oy')&&USER.kurumId?'(seçiminiz kurumunuzun oyu olarak sayılır)':'(öneri olarak kaydedilir)'}</span></label>
+    <label>Bu başvuru hangi kurumun yetki alanında? * <span class="kucuk-yazi" id="ybOyNot">${can('oy')&&USER.kurumId?'(seçiminiz kurumunuzun oyu olarak sayılır)':'(öneri olarak kaydedilir)'}</span></label>
     <div class="kurumlar">${alanKurumlari().map(k=>`<label class="kurum-sec"><input type="radio" name="ybKurum" value="${k.id}"><span><b>${esc(k.ad)}</b> <span class="kucuk-yazi">${esc(k.alan||'')}</span></span><small class="gizli" id="ybUy_${k.id}">Kategoriye uygun</small></label>`).join('')}</div>
+    ${can('oy')&&USER.kurumId?`<label class="chip" style="margin-top:8px;width:max-content;max-width:100%"><input type="checkbox" id="ybOyYok" onchange="$('#ybOyNot').textContent=this.checked?'(öneri olarak kaydedilir · ${esc(kurumAd(USER.kurumId))} oyu sonra onay ekranından verilecek)':'(seçiminiz kurumunuzun oyu olarak sayılır)'">Oyumu şimdi kullanmıyorum, seçimim sadece öneri olsun</label>`:''}
     <label>Talebin açıklaması *</label>
     <textarea id="ybAcik" rows="4" placeholder="İhtiyacın ne olduğu, sağlık durumu, doktor/hastane bilgisi, aciliyet nedeni…"></textarea>
     <div class="panel" style="margin-bottom:0"><b>Tutar</b> <span class="kucuk-yazi">(biliniyorsa · aylık yardımda aylık tutarları girin)</span>
@@ -765,10 +766,10 @@ async function basvuruKaydet(){
     const id=await Store.ekle('basvurular',{
       no,kisiId,kisiAd:kisi.ad,kisiTel:kisi.telefon,kategoriler:kat,aciklama:acik,
       oncelik:$('#ybOnc').value,ihtiyacTutar:ihtiyac,kisiKatki:kisiK,aileKatki:aileK,digerKatki:digerK,digerKatkiAcik:digerK?digerAcik:'',talepTutar:netHesap(ihtiyac,kisiK,aileK,digerK),yardimTipi:$('#ybTip').value,basvuranTip:yapan,basvuranAcik:yapan==='Kendisi'?'':yapanAcik,dosyalar:[],kanal:$('#ybKanal').value,
-      belgeler:$$('input[name=ybBelge]:checked').map(x=>x.value),oneriKurum:oyKurum,oylar:can('oy')&&USER.kurumId?{[USER.kurumId]:{kurumId:oyKurum,kurum:USER.kurumId,ad:USER.ad,uid:USER.uid,t:simdi(),not:''}}:{},oyBirimi:'kurum',secmenSayisi:n,gerekliOy:Math.floor(n/2)+1,icNot:$('#ybIcNot').value.trim(),
+      belgeler:$$('input[name=ybBelge]:checked').map(x=>x.value),oneriKurum:oyKurum,oylar:can('oy')&&USER.kurumId&&!$('#ybOyYok')?.checked?{[USER.kurumId]:{kurumId:oyKurum,kurum:USER.kurumId,ad:USER.ad,uid:USER.uid,t:simdi(),not:''}}:{},oyBirimi:'kurum',secmenSayisi:n,gerekliOy:Math.floor(n/2)+1,icNot:$('#ybIcNot').value.trim(),
       durum:'yeni',kurumId:null,onayTutar:null,gerceklesenTutar:null,takipTarihi:null,
       olusturan:USER.ad,olusturanUid:USER.uid,olusturma:simdi(),guncelleme:simdi(),
-      gecmis:[olay(USER.ad,`Başvuru oluşturuldu, oylamaya sunuldu · önerilen yetki alanı: ${kurumAd(oyKurum)}`)],notlar:[]
+      gecmis:[olay(USER.ad,`Başvuru oluşturuldu, oylamaya sunuldu · önerilen yetki alanı: ${kurumAd(oyKurum)}${can('oy')&&USER.kurumId&&!$('#ybOyYok')?.checked?' (kurum oyu olarak)':' (öneri, oy değil)'}`)],notlar:[]
     });
     YB={kisiId:null,yeniKisi:false};
     ['yb_yapan','yb_yapanAcik'].forEach(k=>delete TASLAK[k]);
@@ -1262,6 +1263,7 @@ function onayKart(b){
     </div>
     <p style="margin:10px 0 6px"><b>${esc((b.kategoriler||[]).join(', '))}</b> · ${esc(b.kanal||'')}</p>${b.talepTutar!=null||b.ihtiyacTutar!=null?`<p style="margin:0 0 6px">${tutarOzet(b)}</p>`:''}
     <div class="metin">${esc(b.aciklama)}</div>
+    ${b.oneriKurum&&!Object.entries(b.oylar||{}).some(([k,o])=>k===b.olusturanUid||o.uid===b.olusturanUid)?`<p class="kucuk-yazi" style="margin:0 0 6px">Başvuruyu girenin önerisi: <b style="color:var(--ink)">${esc(kurumAd(b.oneriKurum))}</b> (oy olarak sayılmadı)</p>`:''}
     <p class="kucuk-yazi" style="margin:0 0 6px">Belgeler: ${esc((b.belgeler||[]).join(', ')||'yok')}${(b.dosyalar||[]).length?` · <button class="link" style="padding:0" onclick="modalAc('basvuru','${id}')">${b.dosyalar.length} yüklü dosya</button>`:''}</p>
     ${b.icNot?`<p class="kucuk-yazi" style="margin:0 0 6px">İç not: ${esc(b.icNot)}</p>`:''}
     ${b.oySonrasiDuzeltme&&Object.values(kurumOylari(b)).some(o=>(o.t||'')<b.oySonrasiDuzeltme)?`<div class="uyari" style="margin-bottom:8px"><b>Dikkat:</b> Bu başvuru bazı oylar verildikten sonra koordinatör tarafından düzeltildi (${tarihSaat(b.oySonrasiDuzeltme)}). Değişiklikler için ayrıntılardaki geçmişe bakıp oyunuzu gözden geçirebilirsiniz.</div>`:''}
