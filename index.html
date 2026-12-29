@@ -80,6 +80,7 @@ input[type=checkbox],input[type=radio]{width:auto;accent-color:var(--ana)}
 .aksiyon{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:14px}
 .chipler{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:flex;gap:6px;align-items:center;margin:0;border:1px solid var(--cizgi);border-radius:99px;padding:7px 12px;cursor:pointer;color:var(--ink);font-size:14px;background:var(--bg)}
+.chip input{flex:none;width:17px;height:17px;margin:0}
 .chip:has(input:checked){background:var(--ana);border-color:var(--ana);color:#fff}
 .filtre{display:grid;grid-template-columns:2fr repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
 @media(max-width:800px){.filtre{grid-template-columns:1fr 1fr}.filtre>:first-child{grid-column:1/-1}}
@@ -475,7 +476,7 @@ function ayarGeldi(){
   if(FORM_ROTALARI.includes(r)&&!yaziyor()&&(ilk||(r==='ayarlar'&&!TASLAK.ayarKirli)))ciz(true);
   canliYenile();
 }
-function yenidenCiz(){navCiz();if(!FORM_ROTALARI.includes(rota()))ciz(true);if(MODAL&&MODAL.tip==='basvuru'&&!$$('#modal input[type=file]').some(x=>x.files.length))modalCiz()}
+function yenidenCiz(){navCiz();if(!FORM_ROTALARI.includes(rota()))ciz(true);if(MODAL&&MODAL.tip==='basvuru'&&!TASLAK['duz_'+MODAL.id]&&!$$('#modal input[type=file]').some(x=>x.files.length))modalCiz()}
 
 /* =====================================================================
    GİRİŞ / OTURUM
@@ -849,7 +850,9 @@ function basvuruDetay(id){
       ${ilgili(b)&&b.kurumId?`<div class="aksiyon" style="justify-content:flex-start"><button class="btn kucuk" onclick="yardimYenidenBaslat('${id}')">Yardımı yeniden başlat</button>${yetkili()?`<button class="btn ikincil kucuk" onclick="yenidenAc('${id}')">Yeniden oylamaya aç</button>`:''}</div>`:''}</div>`;
   if(b.durum==='red'&&yetkili()) aks = `<div class="aksiyon" style="justify-content:flex-start"><button class="btn ikincil kucuk" onclick="yenidenAc('${id}')">Başvuruyu yeniden aç</button></div>`;
 
-  return `<div class="modal-bas"><div><div class="no">${esc(b.no)} · ${tarihSaat(b.olusturma)}</div><h2 style="margin:4px 0">${esc(b.kisiAd)}</h2>${rozet(b.durum)} ${oncRozet(b.oncelik)}</div><button class="kapat" onclick="modalKapat()" aria-label="Kapat">×</button></div>
+  return `<div class="modal-bas"><div><div class="no">${esc(b.no)} · ${tarihSaat(b.olusturma)}</div><h2 style="margin:4px 0">${esc(b.kisiAd)}</h2>${rozet(b.durum)} ${oncRozet(b.oncelik)}${b.duzeltildi?` <span class="kucuk-yazi">· son düzeltme ${tarihSaat(b.duzeltildi)}</span>`:''}</div>
+    <div style="display:flex;gap:8px;align-items:flex-start">${yetkili()&&!T('duz_'+id,false)?`<button class="btn ikincil kucuk" onclick="TASLAK['duz_${id}']=true;modalCiz()">Düzenle</button>`:''}<button class="kapat" onclick="modalKapat()" aria-label="Kapat">×</button></div></div>
+  ${yetkili()&&T('duz_'+id,false)?duzenleFormu(b):''}
   <div class="bilgi">
     ${bil('Telefon',`${esc(kisi.telefon||b.kisiTel)} <button class="link" onclick="modalAc('kisi','${b.kisiId}')">Kişi kaydı →</button>`)}
     ${bil('Kategori',esc((b.kategoriler||[]).join(', ')))}
@@ -880,6 +883,62 @@ function basvuruDetay(id){
   ${izleyici()?'':`<textarea rows="2" data-t="not_${id}" placeholder="Görüşme, kurumdan dönüş, yeni bilgi…">${esc(T('not_'+id))}</textarea>
   <div class="aksiyon" style="margin-top:8px"><button class="btn kucuk" onclick="notEkle('${id}')">Not ekle</button></div>`}
   <ul class="zaman">${zaman.map(z=>`<li class="${z.tip}"><small>${tarihSaat(z.t)} · ${esc(z.kim)}${z.tip==='not'?' · not':''}</small>${esc(z.tip==='not'?z.metin:z.olay)}</li>`).join('')}</ul>`;
+}
+function duzenleFormu(b){
+  const id=b.id,v=x=>esc(x??''),sec=(idx,opts,val)=>`<select id="${idx}">${opts.map(([a,t])=>`<option value="${esc(a)}" ${a===val?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+  return `<div class="panel" style="background:var(--bg);margin-top:0"><b>Başvuruyu düzenle</b> <span class="kucuk-yazi">· değişiklikler geçmişe eski ve yeni değeriyle yazılır</span>
+    <label>Yardım kategorisi *</label>
+    <div class="chipler iki">${S.ayarlar.kategoriler.map(k=>`<label class="chip"><input type="checkbox" name="deKat_${id}" value="${esc(k)}" ${(b.kategoriler||[]).includes(k)?'checked':''}>${esc(k)}</label>`).join('')}</div>
+    <label>Talebin açıklaması *</label><textarea id="deAcik_${id}" rows="4">${esc(b.aciklama)}</textarea>
+    <div class="izgara">
+      <div><label>İhtiyaç tutarı (TL)</label><input type="number" min="0" id="deIht_${id}" value="${v(b.ihtiyacTutar??b.talepTutar)}" oninput="deNet('${id}')"></div>
+      <div><label>Kişi katkısı (TL)</label><input type="number" min="0" id="deKis_${id}" value="${v(b.kisiKatki)}" oninput="deNet('${id}')"></div>
+      <div><label>Aile katkısı (TL)</label><input type="number" min="0" id="deAil_${id}" value="${v(b.aileKatki)}" oninput="deNet('${id}')"></div>
+      <div><label>Diğer katkı (TL)</label><input type="number" min="0" id="deDig_${id}" value="${v(b.digerKatki)}" oninput="deNet('${id}')"></div>
+      <div class="tam ${b.digerKatki?'':'gizli'}" id="deDAK_${id}"><label>Diğer katkı açıklaması *</label><input id="deDA_${id}" value="${v(b.digerKatkiAcik)}"></div>
+    </div>
+    <div class="net-satir"><span>Kalan net ihtiyaç</span><div class="net" id="deNet_${id}">${para(b.talepTutar)}</div></div>
+    <div class="izgara">
+      <div><label>Öncelik</label>${sec('deOnc_'+id,Object.entries(ONCELIK).map(([k,o])=>[k,o.ad]),b.oncelik||'normal')}</div>
+      <div><label>Yardım süresi</label>${sec('deTip_'+id,Object.entries(YARDIM_TIP),b.yardimTipi||'tek')}</div>
+      <div><label>Başvuru kanalı</label>${sec('deKan_'+id,KANALLAR.map(k=>[k,k]),b.kanal)}</div>
+      <div><label>Başvuruyu yapan</label>${sec('deYap_'+id,YAPANLAR.map(k=>[k,k]),b.basvuranTip||'Kendisi')}</div>
+      <div class="tam"><label>Başvuruyu yapanın açıklaması <span class="kucuk-yazi">("Kendisi" değilse zorunlu)</span></label><input id="deYapA_${id}" value="${v(b.basvuranAcik)}"></div>
+    </div>
+    <label>Teslim alınan belgeler</label>
+    <div class="chipler">${BELGELER.map(x=>`<label class="chip"><input type="checkbox" name="deBel_${id}" value="${esc(x)}" ${(b.belgeler||[]).includes(x)?'checked':''}>${esc(x)}</label>`).join('')}</div>
+    <label>İç not</label><textarea id="deIc_${id}" rows="2">${esc(b.icNot)}</textarea>
+    <div class="aksiyon"><button class="btn ikincil kucuk" onclick="delete TASLAK['duz_${id}'];modalCiz()">Vazgeç</button><button class="btn" onclick="duzenleKaydet('${id}')">Değişiklikleri kaydet</button></div>
+  </div>`;
+}
+function deNet(id){
+  const g=k=>sayi($('#de'+k+'_'+id).value),i=g('Iht'),d=g('Dig'),n=netHesap(i,g('Kis'),g('Ail'),d);
+  $('#deNet_'+id).textContent=n==null?'—':para(n);$('#deDAK_'+id).classList.toggle('gizli',!d);
+}
+async function duzenleKaydet(id){
+  const b=S.basvurular[id],g=k=>$('#de'+k+'_'+id),n=k=>sayi(g(k).value);
+  const y={kategoriler:$$(`input[name=deKat_${id}]:checked`).map(x=>x.value),aciklama:g('Acik').value.trim(),
+    ihtiyacTutar:n('Iht'),kisiKatki:n('Kis'),aileKatki:n('Ail'),digerKatki:n('Dig'),digerKatkiAcik:n('Dig')?g('DA').value.trim():'',
+    oncelik:g('Onc').value,yardimTipi:g('Tip').value,kanal:g('Kan').value,basvuranTip:g('Yap').value,
+    basvuranAcik:g('Yap').value==='Kendisi'?'':g('YapA').value.trim(),belgeler:$$(`input[name=deBel_${id}]:checked`).map(x=>x.value),icNot:g('Ic').value.trim()};
+  y.talepTutar=netHesap(y.ihtiyacTutar,y.kisiKatki,y.aileKatki,y.digerKatki);
+  if(!y.kategoriler.length)return toast('En az bir kategori seçin','hata');
+  if(!y.aciklama)return toast('Açıklama boş olamaz','hata');
+  if(y.ihtiyacTutar==null&&(y.kisiKatki||y.aileKatki||y.digerKatki))return toast('Katkı girdiyseniz ihtiyaç tutarını da girin','hata');
+  if(y.digerKatki&&!y.digerKatkiAcik)return toast('Diğer katkının açıklamasını yazın','hata');
+  if(y.basvuranTip!=='Kendisi'&&!y.basvuranAcik)return toast('Başvuruyu yapanın açıklamasını yazın','hata');
+  const P=x=>x==null||x===''?'—':para(x),L=x=>(x||[]).join(', ')||'—';
+  const alan=[['kategoriler','Kategori',L],['aciklama','Açıklama',()=>'metin güncellendi'],['ihtiyacTutar','İhtiyaç tutarı',P],['kisiKatki','Kişi katkısı',P],['aileKatki','Aile katkısı',P],
+    ['digerKatki','Diğer katkı',P],['digerKatkiAcik','Diğer katkı açıklaması',x=>x||'—'],['talepTutar','Net ihtiyaç',P],['oncelik','Öncelik',x=>ONCELIK[x]?.ad||x],
+    ['yardimTipi','Yardım süresi',x=>YARDIM_TIP[x]||'—'],['kanal','Kanal',x=>x||'—'],['basvuranTip','Başvuruyu yapan',x=>x||'Kendisi'],['basvuranAcik','Başvuran açıklaması',x=>x||'—'],
+    ['belgeler','Belgeler',L],['icNot','İç not',()=>'güncellendi']];
+  const nrm=x=>JSON.stringify(x==null||x===''?null:x),patch={},deg=[];
+  alan.forEach(([k,ad,f])=>{const eski=k==='yardimTipi'?(b[k]||'tek'):k==='basvuranTip'?(b[k]||'Kendisi'):b[k];if(nrm(eski)!==nrm(y[k])){patch[k]=y[k];deg.push(['aciklama','icNot'].includes(k)?`${ad} ${f()}`:`${ad}: ${f(eski)} → ${f(y[k])}`)}});
+  if(!deg.length)return toast('Değişiklik yok');
+  patch.duzeltildi=simdi();
+  if(b.durum==='yeni'&&Object.keys(kurumOylari(b)).length)patch.oySonrasiDuzeltme=simdi();
+  await kaydetVeLogla(id,patch,'Başvuru düzeltildi · '+deg.join('; '));
+  delete TASLAK['duz_'+id];modalCiz();toast('Başvuru güncellendi');
 }
 async function notEkle(id){
   const m=T('not_'+id).trim();if(!m)return toast('Not boş','hata');
@@ -1205,6 +1264,7 @@ function onayKart(b){
     <div class="metin">${esc(b.aciklama)}</div>
     <p class="kucuk-yazi" style="margin:0 0 6px">Belgeler: ${esc((b.belgeler||[]).join(', ')||'yok')}${(b.dosyalar||[]).length?` · <button class="link" style="padding:0" onclick="modalAc('basvuru','${id}')">${b.dosyalar.length} yüklü dosya</button>`:''}</p>
     ${b.icNot?`<p class="kucuk-yazi" style="margin:0 0 6px">İç not: ${esc(b.icNot)}</p>`:''}
+    ${b.oySonrasiDuzeltme&&Object.values(kurumOylari(b)).some(o=>(o.t||'')<b.oySonrasiDuzeltme)?`<div class="uyari" style="margin-bottom:8px"><b>Dikkat:</b> Bu başvuru bazı oylar verildikten sonra koordinatör tarafından düzeltildi (${tarihSaat(b.oySonrasiDuzeltme)}). Değişiklikler için ayrıntılardaki geçmişe bakıp oyunuzu gözden geçirebilirsiniz.</div>`:''}
     ${on.length?`<div class="uyari">Bu kişinin <b>${on.length}</b> önceki başvurusu var: ${on.slice(0,4).map(x=>`<button class="link" style="padding:0" onclick="modalAc('basvuru','${x.id}')">${esc(x.no)}</button> (${DURUM[x.durum]?.ad||x.durum})`).join(', ')}</div>`:''}
     <button class="link" onclick="modalAc('basvuru','${id}')">Tüm ayrıntılar, notlar ve geçmiş →</button>
     <div class="panel">
