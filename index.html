@@ -819,8 +819,8 @@ function basvuruSonuc(){const el=$('#sonuc');if(el)el.innerHTML=basvuruTablo()}
 /* =====================================================================
    BAŞVURU DETAY (modal)
    ===================================================================== */
-function modalAc(tip,id){MODAL={tip,id};modalCiz()}
-function modalKapat(){MODAL=null;$('#modal').innerHTML='';Object.keys(TASLAK).filter(k=>k.startsWith('ep_')).forEach(k=>delete TASLAK[k])}
+function modalAc(tip,id){Object.keys(TASLAK).filter(k=>k.startsWith('duz_')).forEach(k=>delete TASLAK[k]);MODAL={tip,id};modalCiz()}
+function modalKapat(){MODAL=null;$('#modal').innerHTML='';Object.keys(TASLAK).filter(k=>k.startsWith('ep_')||k.startsWith('duz_')).forEach(k=>delete TASLAK[k])}
 function modalCiz(){
   if(!MODAL)return;
   const eski=$('.modal-arka')?.scrollTop||0;
