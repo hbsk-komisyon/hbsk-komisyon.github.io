@@ -248,11 +248,12 @@ const YETKILER = [
   ['vaka','Vaka yürütme','Kurumuna atanan vakada yardımı başlatma, takip, sona erdirme'],
   ['odeme','Ödeme girişi','Kurumunun payına düşen ödemeleri kaydetme'],
   ['koord','Koordinasyon','Ret / ek bilgi, eşitlikte karar, finansman paylaşımı ve değerlendirme, tüm vakalarda işlem'],
-  ['yonetim','Yönetim','Kullanıcıları ve ayarları yönetme']
+  ['yonetim','Yönetim','Kullanıcıları ve ayarları yönetme'],
+  ['eskivaka','Eski vaka girişi','Uygulamadan önce başlamış vakaları oylamasız, doğrudan vaka takibine girme (koordinatörler verir)']
 ];
-const SABLONLAR = {koordinator:['Koordinatör',YETKILER.map(y=>y[0])], kurum:['Kurum yetkilisi',['kisi','basvuru','oy','vaka','odeme']], temsilci:['İzleyici',[]]};
+const SABLONLAR = {koordinator:['Koordinatör',YETKILER.map(y=>y[0]).filter(y=>y!=='eskivaka')], kurum:['Kurum yetkilisi',['kisi','basvuru','oy','vaka','odeme']], temsilci:['İzleyici',[]]};
 const rolYetkileri = u=>Array.isArray(u?.yetkiler)?u.yetkiler:(SABLONLAR[u?.rol]?.[1]||[]);
-const sablonAdi = y=>{const k=Object.keys(SABLONLAR).find(k=>{const a=SABLONLAR[k][1];return a.length===y.length&&a.every(x=>y.includes(x))});return k?SABLONLAR[k][0]:'Özel yetkiler'};
+const sablonAdi = y0=>{const ek=y0.includes('eskivaka'),y=y0.filter(x=>x!=='eskivaka');const k=Object.keys(SABLONLAR).find(k=>{const a=SABLONLAR[k][1];return a.length===y.length&&a.every(x=>y.includes(x))});return (k?SABLONLAR[k][0]:'Özel yetkiler')+(ek?' + eski vaka girişi':'')};
 const KANALLAR = ['Telefon','Yüz yüze','Yakını aracılığıyla','Hahambaşılık yönlendirmesi','Hastane / sosyal hizmet','Diğer'];
 const BELGELER = ['Doktor raporu / reçete','Fatura / proforma','Kimlik fotokopisi','Gelir durumu belgesi','Hastane epikrizi'];
 const VARSAYILAN_AYAR = {
@@ -824,7 +825,7 @@ function modalKapat(){MODAL=null;$('#modal').innerHTML='';Object.keys(TASLAK).fi
 function modalCiz(){
   if(!MODAL)return;
   const eski=$('.modal-arka')?.scrollTop||0;
-  const fn={basvuru:basvuruDetay,kisi:kisiDetay,kullanici:kullaniciDetay}[MODAL.tip];if(!fn)return;
+  const fn={basvuru:basvuruDetay,kisi:kisiDetay,kullanici:kullaniciDetay,eskivaka:eskiVakaFormu}[MODAL.tip];if(!fn)return;
   const h=fn(MODAL.id);
   if(!h)return modalKapat();
   $('#modal').innerHTML=`<div class="modal-arka" onclick="if(event.target===this)modalKapat()"><div class="modal" role="dialog">${h}</div></div>`;
@@ -851,7 +852,7 @@ function basvuruDetay(id){
       ${ilgili(b)&&b.kurumId?`<div class="aksiyon" style="justify-content:flex-start"><button class="btn kucuk" onclick="yardimYenidenBaslat('${id}')">Yardımı yeniden başlat</button>${yetkili()?`<button class="btn ikincil kucuk" onclick="yenidenAc('${id}')">Yeniden oylamaya aç</button>`:''}</div>`:''}</div>`;
   if(b.durum==='red'&&yetkili()) aks = `<div class="aksiyon" style="justify-content:flex-start"><button class="btn ikincil kucuk" onclick="yenidenAc('${id}')">Başvuruyu yeniden aç</button></div>`;
 
-  return `<div class="modal-bas"><div><div class="no">${esc(b.no)} · ${tarihSaat(b.olusturma)}</div><h2 style="margin:4px 0">${esc(b.kisiAd)}</h2>${rozet(b.durum)} ${oncRozet(b.oncelik)}${b.duzeltildi?` <span class="kucuk-yazi">· son düzeltme ${tarihSaat(b.duzeltildi)}</span>`:''}</div>
+  return `<div class="modal-bas"><div><div class="no">${esc(b.no)} · ${tarihSaat(b.olusturma)}</div><h2 style="margin:4px 0">${esc(b.kisiAd)}</h2>${rozet(b.durum)} ${oncRozet(b.oncelik)}${b.eskiVaka?' '+rozetRenk('Uygulama öncesi vaka','#5b6560'):''}${b.duzeltildi?` <span class="kucuk-yazi">· son düzeltme ${tarihSaat(b.duzeltildi)}</span>`:''}</div>
     <div style="display:flex;gap:8px;align-items:flex-start">${yetkili()&&!T('duz_'+id,false)?`<button class="btn ikincil kucuk" onclick="TASLAK['duz_${id}']=true;modalCiz()">Düzenle</button>`:''}<button class="kapat" onclick="modalKapat()" aria-label="Kapat">×</button></div></div>
   ${yetkili()&&T('duz_'+id,false)?duzenleFormu(b):''}
   <div class="bilgi">
@@ -1036,7 +1037,7 @@ function odemeListesi(b){
   const kayn={};L.forEach(o=>{const k=o.kaynak||b.kurumId;kayn[k]=(kayn[k]||0)+(Number(o.tutar)||0)});
   return `<h3 style="margin-top:18px">Ödemeler (${L.length}) · toplam ${para(toplamOdenen(b))}</h3>
   ${Object.keys(kayn).length>1?`<p class="kucuk-yazi" style="margin:-4px 0 8px">${Object.entries(kayn).map(([k,v])=>esc(kaynakAd(k))+': '+para(v)).join(' · ')}</p>`:''}
-  <div class="dosya-liste">${L.map(o=>`<div class="dosya"><div><b>${para(o.tutar)}</b> · ${esc(kaynakAd(o.kaynak||b.kurumId))}${o.donem?' · '+new Date(o.donem+'-15').toLocaleDateString('tr-TR',{month:'long',year:'numeric'}):''}<br><span class="kucuk-yazi">${tarih(o.tarih)} · ${esc(o.kim)}${o.not?' · '+esc(o.not):''}</span></div></div>`).join('')}</div>`;
+  <div class="dosya-liste">${L.map(o=>`<div class="dosya"><div><b>${para(o.tutar)}</b> · ${o.devir?'Uygulama öncesi ödemeler (devir)':esc(kaynakAd(o.kaynak||b.kurumId))}${o.donem?' · '+new Date(o.donem+'-15').toLocaleDateString('tr-TR',{month:'long',year:'numeric'}):''}<br><span class="kucuk-yazi">${tarih(o.tarih)} · ${esc(o.kim)}${o.not?' · '+esc(o.not):''}</span></div></div>`).join('')}</div>`;
 }
 const temizle=(id,...on)=>Object.keys(TASLAK).filter(k=>on.some(o=>k===o+id)).forEach(k=>delete TASLAK[k]);
 async function yardimBaslat(id){
@@ -1205,6 +1206,94 @@ async function kisiKaydet(id){
 /* =====================================================================
    VAKA TAKİP
    ===================================================================== */
+/* ---------- ESKİ VAKA GİRİŞİ (uygulama öncesi başlamış vakalar) ---------- */
+function eskiVakaAc(){modalAc('eskivaka','yeni')} // yarım kalan form, sayfa yenilenene kadar korunur
+function sonrakiGun(bas){if(!bas)return ayEkle(bugun(),1);let d=bas,i=0;while(d<=bugun()&&i<600){d=ayEkle(bas,++i)}return d}
+function eskiVakaFormu(){
+  if(!can('eskivaka'))return '';
+  const kisiler=Object.values(S.kisiler).sort((a,b)=>(a.ad||'').localeCompare(b.ad||'','tr'));
+  if(TASLAK.ev_tip===undefined)TASLAK.ev_tip='aylik';
+  if(TASLAK.ev_durum===undefined)TASLAK.ev_durum='takip';
+  if(TASLAK.ev_onc===undefined)TASLAK.ev_onc='normal';
+  const yeniK=T('ev_kisi')==='__yeni',ku=T('ev_kurum'),aylik=T('ev_tip')==='aylik',devam=T('ev_durum')==='takip',bas=T('ev_bas');
+  const tar=(k,l,v,ac='')=>`<div><label>${l}</label><input type="date" data-t="${k}" value="${esc(T(k,v))}">${ac?`<small class="kucuk-yazi" style="display:block;margin-top:4px">${ac}</small>`:''}</div>`;
+  return `<div class="modal-bas"><div><div class="no">Vaka takip</div><h2 style="margin:4px 0">Eski vaka girişi</h2></div><button class="kapat" onclick="modalKapat()" aria-label="Kapat">×</button></div>
+  <p class="kucuk-yazi" style="margin-top:0">Uygulamadan önce başlamış vakalar içindir. Oylamaya gitmez, e-posta bildirimi gönderilmez; vaka doğrudan seçtiğiniz kuruma atanmış olarak kaydedilir.</p>
+  <label>Kişi *</label>
+  <select data-t="ev_kisi" onchange="modalCiz()"><option value="">Kişi seçin…</option><option value="__yeni" ${yeniK?'selected':''}>+ Listede yok, yeni kişi ekle</option>${kisiler.map(k=>`<option value="${k.id}" ${k.id===T('ev_kisi')?'selected':''}>${esc(k.ad)}${k.telefon?' · '+esc(k.telefon):''}</option>`).join('')}</select>
+  ${yeniK?`<div class="izgara"><div><label>Ad soyad *</label><input data-t="ev_ad" value="${esc(T('ev_ad'))}"></div><div><label>Telefon *</label><input data-t="ev_tel" inputmode="tel" value="${esc(T('ev_tel'))}"></div></div>
+    <p class="kucuk-yazi" style="margin:4px 0 0">Adres, yakını gibi diğer bilgiler sonradan kişi kaydından eklenebilir.</p>`:''}
+  <label>Yardım kategorisi *</label>
+  <div class="chipler iki">${S.ayarlar.kategoriler.map((k,i)=>`<label class="chip"><input type="checkbox" data-t="ev_k${i}" ${T('ev_k'+i,false)?'checked':''}>${esc(k)}</label>`).join('')}</div>
+  <label>Vakanın açıklaması *</label><textarea rows="3" data-t="ev_acik" placeholder="İhtiyaç, geçmişi, şu ana kadar yapılanlar">${esc(T('ev_acik'))}</textarea>
+  <div class="izgara">
+    <div><label>Sorumlu kurum *</label>${secim('ev_kurum',alanKurumlari().map(k=>[k.id,k.ad]),'Seçin…','onchange="if(FIN.__eski&&FIN.__eski.length===1)FIN.__eski[0].kaynak=this.value;modalCiz()"')}</div>
+    <div><label>Öncelik</label>${secim('ev_onc',Object.entries(ONCELIK).map(([k,v])=>[k,v.ad]),null)}</div>
+    <div><label>Yardım süresi</label>${secim('ev_tip',Object.entries(YARDIM_TIP),null,'onchange="modalCiz()"')}</div>
+    ${tar('ev_bas','Yardımın başladığı tarih *','')}
+  </div>
+  ${ku?finansEditor({id:'__eski',kurumId:ku,talepTutar:''})+`<p class="kucuk-yazi" style="margin:4px 0 0">${aylik?'Aylık tutarları girin. ':''}Ödemeyi sorumlu kurum dışında bir kaynak da yapıyorsa satır ekleyin.</p>`:'<p class="kucuk-yazi">Tutarları girmek için önce sorumlu kurumu seçin.</p>'}
+  <div class="izgara">
+    <div><label>Uygulama öncesi toplam ödenen (TL)</label><input type="number" min="0" data-t="ev_devir" value="${esc(T('ev_devir'))}"><small class="kucuk-yazi" style="display:block;margin-top:4px">Opsiyonel. Ödemelere tek satır "devir" olarak eklenir.</small></div>
+    <div><label>Vakanın durumu</label>${secim('ev_durum',[['takip','Devam ediyor'],['tamam','Sona erdi']],null,'onchange="modalCiz()"')}</div>
+    ${devam?tar('ev_sonraki',aylik?'Sonraki ödeme günü':'Hatırlatma tarihi',aylik?sonrakiGun(bas):gunSonra(14))+tar('ev_deg','Yeniden değerlendirme tarihi',ayEkle(bugun(),3))
+      :tar('ev_bitis','Sona erdiği tarih *','')+`<div><label>Sona erme nedeni *</label>${secim('ev_neden',SONLANMA.map(x=>[x,x]),'Seçin…','onchange="modalCiz()"')}</div>
+       <div class="tam"><label>Sona erme açıklaması ${T('ev_neden')==='Diğer'?'*':'(opsiyonel)'}</label><input data-t="ev_sonNot" value="${esc(T('ev_sonNot'))}"></div>`}
+    <div class="tam"><label>İç not (opsiyonel)</label><input data-t="ev_not" value="${esc(T('ev_not'))}" placeholder="Ör. önceki dosya numarası, defter kaydı"></div>
+  </div>
+  <div class="aksiyon"><button class="btn ikincil" onclick="modalKapat()">Vazgeç</button><button class="btn" id="evKaydet" onclick="eskiVakaKaydet()">Eski vakayı kaydet</button></div>`;
+}
+async function eskiVakaKaydet(){
+  if(!can('eskivaka'))return toast('Bu işlem için eski vaka girişi yetkisi gerekiyor','hata');
+  const sec=T('ev_kisi'),yeniK=sec==='__yeni',ad=T('ev_ad').trim(),tel=T('ev_tel').trim();
+  if(!sec)return toast('Kişiyi seçin veya yeni kişi ekleyin','hata');
+  if(yeniK&&(!ad||!tel))return toast('Yeni kişi için ad soyad ve telefon zorunlu','hata');
+  const telS=x=>String(x||'').replace(/\D/g,'').slice(-10);
+  if(yeniK){const ayni=Object.values(S.kisiler).find(k=>telS(k.telefon)&&telS(k.telefon)===telS(tel));if(ayni)return toast(`Bu telefon ${ayni.ad} adına kayıtlı. Kişiyi listeden seçin.`,'hata')}
+  const kat=S.ayarlar.kategoriler.filter((k,i)=>T('ev_k'+i,false));
+  if(!kat.length)return toast('En az bir yardım kategorisi seçin','hata');
+  const acik=T('ev_acik').trim();if(!acik)return toast('Vakanın açıklamasını yazın','hata');
+  const kurum=T('ev_kurum');if(!kurum)return toast('Sorumlu kurumu seçin','hata');
+  const tip=T('ev_tip','aylik'),bas=T('ev_bas');
+  if(!bas)return toast('Yardımın başladığı tarihi girin','hata');
+  if(bas>bugun())return toast('Başlangıç tarihi bugünden sonra olamaz','hata');
+  let F;try{F=finansOku('__eski')}catch(e){return toast(e.message,'hata')}
+  const top=F.reduce((t,f)=>t+f.tutar,0),devam=T('ev_durum','takip')==='takip';
+  const devir=sayi(T('ev_devir'));if(devir!=null&&devir<0)return toast('Ödenen tutar negatif olamaz','hata');
+  let ek={};
+  if(devam){
+    const son=T('ev_sonraki',tip==='aylik'?sonrakiGun(bas):gunSonra(14)),deg=T('ev_deg',ayEkle(bugun(),3));
+    ek={takipTarihi:son||null,degerlendirmeTarihi:deg||null};
+  }else{
+    const bit=T('ev_bitis'),n=T('ev_neden'),a=T('ev_sonNot').trim();
+    if(!bit)return toast('Sona erdiği tarihi girin','hata');
+    if(bit<bas)return toast('Sona erme tarihi başlangıçtan önce olamaz','hata');
+    if(!n)return toast('Sona erme nedenini seçin','hata');
+    if(n==='Diğer'&&!a)return toast('Sona erme açıklamasını yazın','hata');
+    ek={takipTarihi:null,degerlendirmeTarihi:null,kapanisTarihi:new Date(bit+'T12:00').toISOString(),sonlanmaNedeni:n,sonucNot:a};
+  }
+  const btn=$('#evKaydet');btn.disabled=true;
+  try{
+    let kisiId=sec,kisiAd,kisiTel;
+    if(yeniK){const k={};KISI_ALAN.forEach(x=>k[x]='');Object.assign(k,{ad,telefon:tel});kisiId=await Store.ekle('kisiler',{...k,olusturma:simdi(),olusturan:USER.ad});kisiAd=ad;kisiTel=tel}
+    else{const k=S.kisiler[sec];kisiAd=k.ad;kisiTel=k.telefon||''}
+    const no=await Store.yeniNo();
+    const odemeler=devir?[{id:uid(),devir:true,kaynak:null,tarih:(devam?bugun():T('ev_bitis')),tutar:devir,not:'Uygulama öncesi ödemelerin toplamı',kim:USER.ad,kayit:simdi()}]:[];
+    const finMetin=F.map(f=>kaynakAd(f.kaynak)+' '+para(f.tutar)).join(', ');
+    const id=await Store.ekle('basvurular',{
+      no,kisiId,kisiAd,kisiTel,kategoriler:kat,aciklama:acik,oncelik:T('ev_onc','normal'),
+      ihtiyacTutar:null,kisiKatki:null,aileKatki:null,digerKatki:null,digerKatkiAcik:'',talepTutar:top,
+      yardimTipi:tip,basvuranTip:'',basvuranAcik:'',dosyalar:[],belgeler:[],kanal:'Eski vaka',
+      oneriKurum:kurum,oylar:{},oyBirimi:'kurum',secmenSayisi:0,gerekliOy:0,icNot:T('ev_not').trim(),
+      durum:devam?'takip':'tamam',kurumId:kurum,kararVeren:USER.ad,kararTarihi:simdi(),atamaYontemi:'eski vaka girişi',
+      onayTutar:top,finansman:F,finansKaynaklari:F.map(f=>f.kaynak),baslangicTarihi:bas,odemeler,gerceklesenTutar:devir||null,...ek,
+      eskiVaka:true,olusturan:USER.ad,olusturanUid:USER.uid,olusturma:new Date(bas+'T12:00').toISOString(),kayitTarihi:simdi(),guncelleme:simdi(),
+      gecmis:[olay(USER.ad,`Uygulama öncesinden eski vaka olarak girildi · ${kurumAd(kurum)} · ${YARDIM_TIP[tip]} · ${finMetin}${tip==='aylik'?' / ay':''} · başlangıç ${tarih(bas)}${devam?'':' · sona erdi: '+ek.sonlanmaNedeni}${devir?' · devir ödeme '+para(devir):''}`)],notlar:[]
+    });
+    Object.keys(TASLAK).filter(k=>k.startsWith('ev_')).forEach(k=>delete TASLAK[k]);delete FIN.__eski;
+    toast(no+' eski vaka olarak kaydedildi');modalAc('basvuru',id);
+  }catch(e){toast('Kayıt hatası: '+e.message,'hata');btn.disabled=false}
+}
 function vakaTakip(){
   if(TASLAK.vt_kurum===undefined&&!yetkili()&&USER.kurumId)TASLAK.vt_kurum=USER.kurumId;
   const ku=T('vt_kurum'),du=T('vt_durum'),sg=T('vt_gec',false),so=T('vt_odeme',false),sd=T('vt_deg',false);
@@ -1213,13 +1302,13 @@ function vakaTakip(){
   const sut=[['onay','Atandı · yardım başlamadı'],['takip','Devam eden yardımlar'],['bilgi','Ek bilgi bekleniyor'],['tamam','Sona eren yardımlar']].filter(([d])=>du?d===du:d!=='tamam');
   const kart=b=>{const son=(b.notlar||[]).slice(-1)[0];return `<div class="vaka ${gecikti(b)?'gecikti':''}" onclick="modalAc('basvuru','${b.id}')">
     <div style="display:flex;justify-content:space-between;gap:8px"><span class="no">${esc(b.no)}</span>${oncRozet(b.oncelik)}</div>
-    <b>${esc(b.kisiAd)}</b>
+    <b>${esc(b.kisiAd)}</b>${b.eskiVaka?' <span class="kucuk-yazi">· eski vaka</span>':''}
     <p>${esc((b.kategoriler||[]).join(', '))}${b.kurumId?' · <b style="color:var(--ink)">'+esc(kurumAd(b.kurumId))+'</b>':''}</p>
     ${b.durum==='takip'?`<p>${esc(YARDIM_TIP[b.yardimTipi]||'')} · ${tutarAy(b)} · ödenen ${para(toplamOdenen(b))}</p>${finans(b).some(f=>f.kaynak!==b.kurumId)?`<p>Ödeyen: ${finans(b).map(f=>`<b style="color:var(--ink)">${esc(kaynakAd(f.kaynak))}${f.tutar!=null?' '+para(f.tutar):''}</b>`).join(' · ')}</p>`:''}${b.degerlendirmeTarihi?`<p class="${degerlendirmeGeldi(b)?'gec':''}">Değerlendirme: ${tarih(b.degerlendirmeTarihi)}${degerlendirmeGeldi(b)?' · zamanı geldi':''}</p>`:''}`:''}
     ${b.durum==='tamam'?'':`<p class="${gecikti(b)||odemeGunu(b)?'gec':''}">${b.durum==='takip'&&b.yardimTipi==='aylik'?'Sonraki ödeme':'Hatırlatma'}: ${b.takipTarihi?tarih(b.takipTarihi):'tarih yok'}${odemeGunu(b)?' · ödeme günü geldi':gecikti(b)?' · gecikti':''}</p>`}
     ${b.durum==='tamam'?`<p>Sona erdi ${tarih(b.kapanisTarihi||b.guncelleme)} · <b style="color:var(--ink)">${esc(b.sonlanmaNedeni||'neden belirtilmemiş')}</b>${(b.odemeler||[]).length?' · ödenen '+para(toplamOdenen(b)):''}</p>`:''}
     ${son?`<p>“${esc(son.metin.slice(0,90))}${son.metin.length>90?'…':''}”</p>`:''}</div>`};
-  return `<div class="ust"><h2>Vaka takip ekranı</h2></div>
+  return `<div class="ust"><h2>Vaka takip ekranı</h2>${can('eskivaka')?`<button class="btn" onclick="eskiVakaAc()">+ Eski vaka girişi</button>`:''}</div>
   <div class="filtre" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div style="min-width:200px">
     ${secim('vt_kurum',S.ayarlar.kurumlar.map(k=>[k.id,k.ad]),'Tüm kurumlar','onchange="ciz()"')}</div>
     <div style="min-width:220px">${secim('vt_durum',[['onay','Atandı · yardım başlamadı'],['takip','Devam ediyor'],['bilgi','Ek bilgi bekleniyor'],['tamam','Sona erdi']],'Tüm açık vakalar','onchange="ciz()"')}</div>
@@ -1403,7 +1492,18 @@ function kullaniciGoster(u){
   return `<div class="modal-bas"><div><div class="no">Kullanıcı</div><h2 style="margin:4px 0">${esc(u.ad)}</h2></div><button class="kapat" onclick="modalKapat()" aria-label="Kapat">×</button></div>
   <div class="bilgi"><div><span>Kurum</span>${u.kurumId?esc(kurumAd(u.kurumId)):'—'}</div><div><span>Yetki şablonu</span>${sablonAdi(ys)}</div></div>
   <label style="margin-top:0">Yetkiler</label>
-  ${ys.length?`<div class="yetkiler">${YETKILER.filter(y=>ys.includes(y[0])).map(([k,ad,ac])=>`<div class="yetki" style="cursor:default"><span><b>${ad}</b><small>${ac}</small></span></div>`).join('')}</div>`:'<p>Yalnızca görüntüleme</p>'}`;
+  ${ys.length?`<div class="yetkiler">${YETKILER.filter(y=>ys.includes(y[0])).map(([k,ad,ac])=>`<div class="yetki" style="cursor:default"><span><b>${ad}</b><small>${ac}</small></span></div>`).join('')}</div>`:'<p>Yalnızca görüntüleme</p>'}
+  ${yetkili()&&u.aktif?`<div class="panel" style="margin-top:14px"><b>Eski vaka girişi yetkisi</b> · ${ys.includes('eskivaka')?'<span style="color:var(--ana)">verildi</span>':'verilmedi'}
+    <p class="kucuk-yazi" style="margin:4px 0 0">Bu yetkiyi olan kişi, uygulamadan önce başlamış vakaları vaka takip ekranından oylamasız girebilir.</p>
+    <div class="aksiyon"><button class="btn ${ys.includes('eskivaka')?'ikincil ':''}kucuk" onclick="eskiVakaYetki('${u.id}',${!ys.includes('eskivaka')})">${ys.includes('eskivaka')?'Yetkiyi kaldır':'Yetkiyi ver'}</button></div></div>`:''}`;
+}
+async function eskiVakaYetki(id,ver){
+  const u=S.kullanicilar[id];if(!u)return;
+  const eski=rolYetkileri(u),yetkiler=ver?[...new Set([...eski,'eskivaka'])]:eski.filter(y=>y!=='eskivaka');
+  try{await Store.ayarla('kullanicilar',id,{yetkiler});
+    if(id===USER.uid){USER.yetkiler=yetkiler;navCiz()}
+    toast(ver?`${u.ad} artık eski vaka girebilir`:`${u.ad} için eski vaka girişi yetkisi kaldırıldı`);modalCiz();
+  }catch(e){S.kullanicilar[id]={...u};toast('Kaydedilemedi: '+e.message,'hata');modalCiz()}
 }
 function kullaniciDetay(id){
   if(!yonetici()){const u=S.kullanicilar[id];return u?kullaniciGoster(u):''}
