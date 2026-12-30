@@ -1002,7 +1002,7 @@ function vakaIslemleri(b){
   // devam ediyor
   const aylik=b.yardimTipi==='aylik', F=finans(b), donem=aylik?vadeDonem(b):'', bek=bekleyenKaynaklar(b);
   const odeyebilir=F.filter(f=>kaynakYetki(f.kaynak)&&!izleyici());
-  if(T('odk_'+id)===undefined&&odeyebilir.length)TASLAK['odk_'+id]=(odeyebilir.find(f=>!odenenDonem(b,f.kaynak,donem))||odeyebilir[0]).kaynak;
+  if(odeyebilir.length&&!odeyebilir.some(f=>f.kaynak===TASLAK['odk_'+id]))TASLAK['odk_'+id]=(odeyebilir.find(f=>!odenenDonem(b,f.kaynak,donem))||odeyebilir[0]).kaynak;
   const secK=F.find(f=>f.kaynak===T('odk_'+id));
   return `<div class="panel"><b>Yardım devam ediyor</b>
       <div class="bilgi" style="margin:8px 0 0">
@@ -1058,7 +1058,7 @@ async function degerlendirmeKaydet(id){
   delete FIN[id];temizle(id,'dg_','dgt_','dgn_');toast('Değerlendirme kaydedildi');
 }
 async function odemeKaydet(id){
-  const b=S.basvurular[id],aylik=b.yardimTipi==='aylik',k=T('odk_'+id),fk=finans(b).find(f=>f.kaynak===k);
+  const b=S.basvurular[id],aylik=b.yardimTipi==='aylik',k=$(`[data-t=odk_${id}]`)?.value||T('odk_'+id),fk=finans(b).find(f=>f.kaynak===k);
   if(!fk||!kaynakYetki(k))return toast('Bu kaynak adına ödeme kaydedemezsiniz','hata');
   const tarihV=T('odt_'+id,bugun()),tu=Number(T('odu_'+id,fk.tutar??''));
   if(!tu||tu<0)return toast('Ödeme tutarını girin','hata');
