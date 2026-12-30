@@ -300,7 +300,7 @@ const kaynaklar = ()=>[...S.ayarlar.kurumlar.map(k=>({id:k.id,ad:k.ad})),...(S.a
 const kaynakAd = id=>kaynaklar().find(k=>k.id===id)?.ad||'—';
 const finans = b=>(b.finansman&&b.finansman.length)?b.finansman:(b.kurumId&&b.onayTutar!=null?[{kaynak:b.kurumId,tutar:b.onayTutar}]:b.kurumId?[{kaynak:b.kurumId,tutar:null}]:[]);
 const finansYaz = b=>finans(b).map(f=>esc(kaynakAd(f.kaynak))+(f.tutar!=null?' '+para(f.tutar):'')).join(' · ')||'—';
-const kaynakYetki = k=>yetkili()||(can('odeme')&&k===USER.kurumId);
+const kaynakYetki = k=>yetkili()||yonetici()||(can('odeme')&&k===USER.kurumId); // koordinatör ve yönetici her kaynak adına ödeme kaydedebilir
 const odemeYetki = b=>!izleyici()&&finans(b).some(f=>kaynakYetki(f.kaynak));
 const odenenDonem = (b,kaynak,donem)=>(b.odemeler||[]).some(o=>o.donem===donem&&(o.kaynak||b.kurumId)===kaynak);
 const vadeDonem = b=>(b.takipTarihi||bugun()).slice(0,7);
